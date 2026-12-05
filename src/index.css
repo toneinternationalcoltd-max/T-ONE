@@ -1,0 +1,581 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --liquid-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #e8f2fc;
+    color: #0f172a;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================
+   LIQUID GLASSMORPHISM & FLUID WATER-DROP DESIGN SYSTEM
+   ========================================================= */
+
+.liquid-canvas {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.22), transparent 42%),
+    radial-gradient(circle at 86% 18%, rgba(37, 99, 235, 0.16), transparent 45%),
+    radial-gradient(circle at 52% 88%, rgba(20, 184, 166, 0.15), transparent 48%),
+    linear-gradient(135deg, #e6f1fc 0%, #f3f9ff 46%, #e1effb 100%);
+  background-attachment: fixed;
+}
+
+@keyframes liquid-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(26px, -18px, 0) scale(1.06);
+    opacity: 0.92;
+  }
+}
+
+@keyframes liquid-drift-alt {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(-24px, 20px, 0) scale(1.08);
+    opacity: 0.88;
+  }
+}
+
+@keyframes liquid-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes liquid-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.liquid-caustic-a {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.34) 0%, rgba(14, 165, 233, 0.12) 48%, transparent 72%);
+  animation: liquid-drift 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.liquid-caustic-b {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.24) 0%, rgba(59, 130, 246, 0.08) 50%, transparent 72%);
+  animation: liquid-drift-alt 20s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.liquid-caustic-c {
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.26) 0%, rgba(16, 185, 129, 0.08) 50%, transparent 72%);
+  animation: liquid-drift 24s ease-in-out infinite reverse;
+  will-change: transform, opacity;
+}
+
+.liquid-panel-enter {
+  animation: liquid-panel-in 240ms var(--liquid-ease) both;
+}
+
+.liquid-modal-enter {
+  animation: liquid-modal-in 240ms var(--liquid-ease) both;
+}
+
+/* Transparent Frosted Glass Surfaces */
+.liquid-glass-card {
+  position: relative;
+  border-radius: 1.25rem;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(240, 249, 255, 0.56) 55%,
+    rgba(255, 255, 255, 0.70) 100%
+  );
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 18px 42px -22px rgba(15, 23, 42, 0.22),
+    0 6px 16px -6px rgba(2, 132, 199, 0.10),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(186, 230, 253, 0.5);
+  transition:
+    transform 220ms var(--liquid-ease),
+    box-shadow 220ms var(--liquid-ease),
+    border-color 220ms var(--liquid-ease);
+}
+
+.liquid-glass-card-hover:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 24px 50px -22px rgba(15, 23, 42, 0.26),
+    0 10px 24px -8px rgba(2, 132, 199, 0.18),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(125, 211, 252, 0.65);
+}
+
+.liquid-glass-sidebar {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(240, 249, 255, 0.68) 60%,
+    rgba(232, 245, 255, 0.74) 100%
+  );
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border-right: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    10px 0 34px -18px rgba(15, 23, 42, 0.14),
+    inset -1px 0 0 rgba(186, 230, 253, 0.45);
+}
+
+.liquid-glass-header {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(240, 249, 255, 0.66) 50%,
+    rgba(255, 255, 255, 0.76) 100%
+  );
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    0 10px 30px -18px rgba(15, 23, 42, 0.14),
+    inset 0 -1px 0 rgba(186, 230, 253, 0.45);
+}
+
+.liquid-glass-modal {
+  border-radius: 1.5rem;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(242, 250, 255, 0.85) 55%,
+    rgba(255, 255, 255, 0.90) 100%
+  );
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 30px 70px -18px rgba(15, 23, 42, 0.30),
+    0 10px 26px -10px rgba(2, 132, 199, 0.18),
+    inset 0 2px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(186, 230, 253, 0.55);
+}
+
+.liquid-glass-backdrop {
+  background: rgba(15, 23, 42, 0.34);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.liquid-glass-subsurface {
+  border-radius: 1rem;
+  background: linear-gradient(
+    145deg,
+    rgba(224, 242, 254, 0.42) 0%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 8px 20px -14px rgba(2, 132, 199, 0.18);
+}
+
+.liquid-table-wrap {
+  border-radius: 1.15rem;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(240, 249, 255, 0.54) 100%
+  );
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 18px 40px -22px rgba(15, 23, 42, 0.20),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+}
+
+.liquid-thead {
+  background: linear-gradient(
+    180deg,
+    rgba(224, 242, 254, 0.58) 0%,
+    rgba(240, 249, 255, 0.44) 100%
+  );
+  border-bottom: 1px solid rgba(14, 116, 144, 0.12);
+}
+
+.liquid-input {
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 1px 0 rgba(255, 255, 255, 0.88);
+  transition:
+    border-color 180ms var(--liquid-ease),
+    box-shadow 180ms var(--liquid-ease),
+    background-color 180ms var(--liquid-ease);
+}
+
+.liquid-input:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(2, 132, 199, 0.62);
+  box-shadow:
+    0 0 0 3px rgba(56, 189, 248, 0.24),
+    inset 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+/* =========================================================
+   WATER-DROP SHAPED BUTTONS & FLUID GLOSS EFFECTS
+   ========================================================= */
+.liquid-drop-btn,
+.liquid-drop-primary,
+.liquid-drop-emerald,
+.liquid-drop-danger,
+.liquid-drop-glass,
+.liquid-drop-tab,
+.liquid-drop-nav,
+.liquid-drop-icon {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    transform 200ms var(--liquid-ease),
+    border-radius 260ms var(--liquid-ease),
+    box-shadow 220ms var(--liquid-ease),
+    background 220ms var(--liquid-ease),
+    color 180ms var(--liquid-ease);
+}
+
+.liquid-drop-btn:disabled,
+.liquid-drop-primary:disabled,
+.liquid-drop-emerald:disabled,
+.liquid-drop-danger:disabled,
+.liquid-drop-glass:disabled,
+.liquid-drop-tab:disabled,
+.liquid-drop-icon:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+  transform: none;
+}
+
+/* Top specular meniscus highlight on droplet buttons */
+.liquid-drop-primary::before,
+.liquid-drop-emerald::before,
+.liquid-drop-danger::before,
+.liquid-drop-glass::before,
+.liquid-drop-tab-active::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 1px 10% auto 10%;
+  height: 44%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.02) 100%);
+  opacity: 0.85;
+}
+
+/* Gliding liquid sheen sweep */
+.liquid-drop-primary::after,
+.liquid-drop-emerald::after,
+.liquid-drop-danger::after,
+.liquid-drop-glass::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  top: -30%;
+  left: -130%;
+  width: 60%;
+  height: 160%;
+  transform: rotate(24deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transition: left 480ms var(--liquid-ease);
+}
+
+.liquid-drop-primary:hover:not(:disabled)::after,
+.liquid-drop-emerald:hover:not(:disabled)::after,
+.liquid-drop-danger:hover:not(:disabled)::after,
+.liquid-drop-glass:hover:not(:disabled)::after {
+  left: 145%;
+}
+
+/* Primary Glossy Cobalt-Aqua Water Drop */
+.liquid-drop-primary {
+  border-radius: 20px 20px 20px 6px;
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 46%, #1d4ed8 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.46);
+  box-shadow:
+    0 10px 22px -8px rgba(2, 132, 199, 0.56),
+    0 3px 8px -3px rgba(29, 78, 216, 0.34),
+    inset 0 2px 3px rgba(255, 255, 255, 0.65),
+    inset 0 -3px 6px rgba(15, 23, 42, 0.16);
+}
+
+.liquid-drop-primary:hover:not(:disabled) {
+  border-radius: 6px 20px 20px 20px;
+  transform: translate3d(0, -1.5px, 0);
+  box-shadow:
+    0 14px 28px -8px rgba(2, 132, 199, 0.66),
+    0 5px 12px -4px rgba(29, 78, 216, 0.40),
+    inset 0 2px 4px rgba(255, 255, 255, 0.78),
+    inset 0 -3px 6px rgba(15, 23, 42, 0.14);
+}
+
+.liquid-drop-primary:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.97);
+}
+
+/* Emerald Mint Water Drop */
+.liquid-drop-emerald {
+  border-radius: 20px 20px 20px 6px;
+  background: linear-gradient(135deg, #34d399 0%, #059669 50%, #047857 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.46);
+  box-shadow:
+    0 10px 22px -8px rgba(5, 150, 105, 0.52),
+    0 3px 8px -3px rgba(4, 120, 87, 0.30),
+    inset 0 2px 3px rgba(255, 255, 255, 0.62),
+    inset 0 -3px 6px rgba(6, 78, 59, 0.22);
+}
+
+.liquid-drop-emerald:hover:not(:disabled) {
+  border-radius: 6px 20px 20px 20px;
+  transform: translate3d(0, -1.5px, 0);
+  box-shadow:
+    0 14px 28px -8px rgba(5, 150, 105, 0.62),
+    0 5px 12px -4px rgba(4, 120, 87, 0.36),
+    inset 0 2px 4px rgba(255, 255, 255, 0.74),
+    inset 0 -3px 6px rgba(6, 78, 59, 0.18);
+}
+
+.liquid-drop-emerald:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.97);
+}
+
+/* Rose Crimson Water Drop */
+.liquid-drop-danger {
+  border-radius: 20px 20px 20px 6px;
+  background: linear-gradient(135deg, #fb7185 0%, #e11d48 52%, #be123c 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 10px 22px -8px rgba(225, 29, 72, 0.52),
+    0 3px 8px -3px rgba(190, 18, 60, 0.30),
+    inset 0 2px 3px rgba(255, 255, 255, 0.58),
+    inset 0 -3px 6px rgba(136, 19, 55, 0.22);
+}
+
+.liquid-drop-danger:hover:not(:disabled) {
+  border-radius: 6px 20px 20px 20px;
+  transform: translate3d(0, -1.5px, 0);
+  box-shadow:
+    0 14px 28px -8px rgba(225, 29, 72, 0.62),
+    inset 0 2px 4px rgba(255, 255, 255, 0.7);
+}
+
+.liquid-drop-danger:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.97);
+}
+
+/* Translucent Crystal Glass Water Drop */
+.liquid-drop-glass {
+  border-radius: 20px 20px 20px 6px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.90) 0%,
+    rgba(224, 242, 254, 0.56) 100%
+  );
+  backdrop-filter: blur(12px) saturate(165%);
+  -webkit-backdrop-filter: blur(12px) saturate(165%);
+  color: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 8px 18px -10px rgba(15, 23, 42, 0.20),
+    0 3px 8px -4px rgba(2, 132, 199, 0.12),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
+    inset 0 -2px 4px rgba(186, 230, 253, 0.36);
+}
+
+.liquid-drop-glass:hover:not(:disabled) {
+  border-radius: 6px 20px 20px 20px;
+  transform: translate3d(0, -1.5px, 0);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(224, 242, 254, 0.78) 100%
+  );
+  box-shadow:
+    0 12px 24px -10px rgba(2, 132, 199, 0.24),
+    0 4px 10px -4px rgba(15, 23, 42, 0.14),
+    inset 0 2px 3px rgba(255, 255, 255, 1);
+}
+
+.liquid-drop-glass:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.97);
+}
+
+/* Water-Drop Filter / Tab Segment */
+.liquid-drop-tab {
+  border-radius: 14px 14px 14px 5px;
+  color: #334155;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.liquid-drop-tab:hover:not(:disabled) {
+  border-radius: 5px 14px 14px 14px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+}
+
+.liquid-drop-tab-active {
+  border-radius: 14px 14px 14px 5px;
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 48%, #1d4ed8 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  box-shadow:
+    0 8px 18px -8px rgba(2, 132, 199, 0.56),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.64);
+}
+
+.liquid-drop-tab-active:hover:not(:disabled) {
+  border-radius: 5px 14px 14px 14px;
+  color: #ffffff;
+}
+
+/* Sidebar Navigation Droplet */
+.liquid-drop-nav {
+  border-radius: 18px 18px 18px 6px;
+}
+
+.liquid-drop-nav:hover {
+  border-radius: 6px 18px 18px 18px;
+}
+
+/* Compact Table / Header Icon Droplet */
+.liquid-drop-icon {
+  border-radius: 12px 12px 12px 4px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 4px 10px -6px rgba(15, 23, 42, 0.22),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+
+.liquid-drop-icon:hover:not(:disabled) {
+  border-radius: 4px 12px 12px 12px;
+  transform: translate3d(0, -1px, 0);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 6px 14px -6px rgba(2, 132, 199, 0.26),
+    inset 0 1px 1px rgba(255, 255, 255, 1);
+}
+
+/* Official Google Sign-In Material Button Styling */
+.gsi-material-button {
+  -moz-user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  -webkit-appearance: none;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(240, 249, 255, 0.85));
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 18px 18px 18px 6px;
+  box-sizing: border-box;
+  color: #1e293b;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  height: 38px;
+  letter-spacing: 0.15px;
+  outline: none;
+  overflow: hidden;
+  padding: 0 14px;
+  position: relative;
+  text-align: center;
+  box-shadow:
+    0 8px 18px -10px rgba(15, 23, 42, 0.22),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.95);
+  transition: transform 180ms ease, border-radius 240ms ease, box-shadow 180ms ease;
+  vertical-align: middle;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gsi-material-button:hover:not(:disabled) {
+  border-radius: 6px 18px 18px 18px;
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 12px 24px -10px rgba(2, 132, 199, 0.26);
+}
+
+.gsi-material-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gsi-material-button-content-wrapper {
+  align-items: center;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  height: 100%;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+  gap: 8px;
+}
+
+.gsi-material-button-icon {
+  height: 18px;
+  width: 18px;
+  min-width: 18px;
+}
+
+.gsi-material-button-contents {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

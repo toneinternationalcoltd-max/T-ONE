@@ -1,0 +1,439 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyCompleteProduction,
+  applyDeleteTransaction,
+  applyStartProduction,
+  applyWarehouseTransfer,
+  calculateMaterialRequirements,
+  computeBOMTotals,
+  computeChartSeries,
+  computeDashboardMetrics,
+  formatBDT,
+  formatDateDDMMYYYY,
+  generateNextCode,
+  isDateInRange,
+  parseSpreadsheetId,
+} from './erpCalculations';
+import type { ERPState } from '../types/erp';
+
+const mockState: ERPState = {
+  rawMaterials: [
+    {
+      id: 'rm-1',
+      code: 'RM-0001',
+      name: 'PVC Resin SG-5',
+      category: 'Polymers',
+      description: 'Suspension grade PVC resin',
+      unit: 'KG',
+      minStock: 500,
+      maxStock: 5000,
+      reorderLevel: 800,
+      purchasePrice: 142,
+      averageCost: 140,
+      supplierName: 'Bengal Petrochem Ltd.',
+      supplierContact: '+880 1711-000111',
+      warehouse: 'Gazipur Plant Store',
+      openingStock: 2000,
+      currentStock: 2500,
+      status: 'Active',
+      updatedAt: '2026-12-01T10:00:00Z',
+    },
+    {
+      id: 'rm-2',
+      code: 'RM-0002',
+      name: 'Calcium Carbonate',
+      category: 'Fillers',
+      description: 'Coated CaCO3 filler',
+      unit: 'KG',
+      minStock: 1000,
+      maxStock: 8000,
+      reorderLevel: 1200,
+      purchasePrice: 28,
+      averageCost: 27.5,
+      supplierName: 'Padma Minerals',
+      supplierContact: '+880 1812-222333',
+      warehouse: 'Gazipur Plant Store',
+      openingStock: 1500,
+      currentStock: 900,
+      status: 'Low Stock',
+      updatedAt: '2026-12-01T10:00:00Z',
+    },
+  ],
+  products: [
+    {
+      id: 'prd-1',
+      productId: 'P-1001',
+      code: 'PRD-0001',
+      name: 'PVC Wall Panel - Warm Oak',
+      category: 'Wall Panels',
+      subcategory: 'Fluted Panel',
+      description: '300mm x 2900mm PVC fluted wall panel',
+      unit: 'PCS',
+      size: '300mm x 2900mm x 9mm',
+      color: 'Warm Oak',
+      model: 'WP-FL-300',
+      sku: 'SKU-WP-OAK-300',
+      barcode: '8901234560011',
+      sellingPrice: 850,
+      productionCost: 520,
+      minStock: 100,
+      openingStock: 150,
+      currentStock: 200,
+      warehouse: 'Dhaka Main Warehouse',
+      status: 'Active',
+      updatedAt: '2026-12-01T10:00:00Z',
+    },
+  ],
+  boms: [
+    {
+      id: 'bom-1',
+      bomCode: 'BOM-0001',
+      productId: 'prd-1',
+      productCode: 'PRD-0001',
+      productName: 'PVC Wall Panel - Warm Oak',
+      version: 'v1.0',
+      effectiveDate: '2026-01-10',
+      status: 'Approved',
+      approvedBy: 'Md. Arifur Rahman',
+      overheadCostPerUnit: 45,
+      items: [
+        {
+          id: 'bi-1',
+          rawMaterialId: 'rm-1',
+          rawMaterialCode: 'RM-0001',
+          rawMaterialName: 'PVC Resin SG-5',
+          requiredQty: 2,
+          unit: 'KG',
+          unitCost: 140,
+          wastagePercent: 5,
+        },
+        {
+          id: 'bi-2',
+          rawMaterialId: 'rm-2',
+          rawMaterialCode: 'RM-0002',
+          rawMaterialName: 'Calcium Carbonate',
+          requiredQty: 1.5,
+          unit: 'KG',
+          unitCost: 27.5,
+          wastagePercent: 2,
+        },
+      ],
+      notes: 'Standard extrusion formula',
+    },
+  ],
+  productionOrders: [
+    {
+      id: 'po-1',
+      orderNumber: 'PRO-2026-0001',
+      productionDate: '2026-12-05',
+      productId: 'prd-1',
+      productName: 'PVC Wall Panel - Warm Oak',
+      bomId: 'bom-1',
+      bomVersion: 'v1.0',
+      plannedQty: 100,
+      actualProducedQty: 0,
+      wastageQty: 0,
+      startDate: '2026-12-05',
+      expectedCompletionDate: '2026-12-06',
+      supervisor: 'Engr. Kamrul Hasan',
+      assignedWorkers: 'Line A Team (6)',
+      productionWarehouse: 'Dhaka Main Warehouse',
+      rawMaterialWarehouse: 'Gazipur Plant Store',
+      status: 'Planned',
+      notes: 'Batch run',
+    },
+  ],
+  transactions: [
+    {
+      id: 'tx-1',
+      refNumber: 'SAL-0001',
+      date: '2026-12-05',
+      type: 'Sale',
+      itemType: 'product',
+      itemId: 'prd-1',
+      itemName: 'PVC Wall Panel - Warm Oak',
+      quantity: 50,
+      unit: 'PCS',
+      unitPrice: 850,
+      totalAmount: 42500,
+      counterparty: 'Dhaka Interior Studio',
+      paymentStatus: 'Partial',
+      paidAmount: 20000,
+      warehouse: 'Dhaka Main Warehouse',
+      notes: 'Order delivery',
+    },
+  ],
+  expenses: [
+    {
+      id: 'exp-1',
+      refNumber: 'EXP-0001',
+      date: '2026-12-05',
+      category: 'Electricity & Power',
+      description: 'Extrusion Line Power',
+      amount: 5000,
+      paymentMethod: 'Bank Transfer',
+      status: 'Paid',
+    },
+  ],
+  productCategories: { 'Wall Panels': ['Fluted Panel'] },
+  rawMaterialCategories: ['Polymers', 'Fillers'],
+  warehouses: ['Dhaka Main Warehouse', 'Gazipur Plant Store'],
+};
+
+test('formatBDT and formatDateDDMMYYYY adhere to Bangladesh ERP standards', () => {
+  assert.equal(formatBDT(1245800.5), '৳ 1,245,800.50');
+  assert.equal(formatBDT(-500), '-৳ 500.00');
+  assert.equal(formatDateDDMMYYYY('2026-12-05'), '05-12-2026');
+});
+
+test('generateNextCode increments highest numeric suffix', () => {
+  assert.equal(generateNextCode('RM-', ['RM-0001', 'RM-0004', 'RM-0002']), 'RM-0005');
+  assert.equal(generateNextCode('PRO-2026-', []), 'PRO-2026-0001');
+});
+
+test('computeBOMTotals calculates base, wastage, and unit production cost accurately', () => {
+  const summary = computeBOMTotals(mockState.boms[0].items, mockState.boms[0].overheadCostPerUnit);
+  // Item 1: 2 * 140 = 280, wastage 5% = 14 -> 294
+  // Item 2: 1.5 * 27.5 = 41.25, wastage 2% = 0.825 -> 42.075
+  // Base = 321.25, Wastage = 14.83, Material w/ wastage = 336.08, + 45 overhead = 381.08
+  assert.equal(summary.materialCostPerUnit, 321.25);
+  assert.equal(summary.wastageCostPerUnit, 14.83);
+  assert.equal(summary.totalMaterialWithWastage, 336.08);
+  assert.equal(summary.estimatedUnitProductionCost, 381.08);
+});
+
+test('calculateMaterialRequirements detects shortages and computes batch quantities', () => {
+  const reqOk = calculateMaterialRequirements(mockState.boms[0], 100, mockState.rawMaterials);
+  assert.equal(reqOk.lines[0].totalRequiredQty, 210); // 200 + 5%
+  assert.equal(reqOk.lines[1].totalRequiredQty, 153); // 150 + 2%
+  assert.equal(reqOk.hasAnyShortage, false);
+
+  const reqShort = calculateMaterialRequirements(mockState.boms[0], 1000, mockState.rawMaterials);
+  assert.equal(reqShort.hasAnyShortage, true);
+  assert.equal(reqShort.lines[1].shortageQty, 630); // 1530 needed vs 900 available
+});
+
+test('production start deducts raw materials and completion increments finished goods stock', () => {
+  const started = applyStartProduction(mockState, 'po-1');
+  assert.equal(started.error, undefined);
+  assert.equal(started.nextState.rawMaterials[0].currentStock, 2290); // 2500 - 210
+  assert.equal(started.nextState.rawMaterials[1].currentStock, 747); // 900 - 153
+  assert.equal(started.nextState.productionOrders[0].status, 'In Progress');
+
+  const completed = applyCompleteProduction(started.nextState, 'po-1', 98, 2, '2026-12-05');
+  assert.equal(completed.error, undefined);
+  assert.equal(completed.nextState.products[0].currentStock, 298); // 200 + 98
+  assert.equal(completed.nextState.productionOrders[0].status, 'Completed');
+  assert.equal(completed.nextState.productionOrders[0].wastageQty, 2);
+});
+
+test('date filtering and dashboard KPI computation work together', () => {
+  const ref = new Date('2026-12-05T12:00:00');
+  assert.equal(isDateInRange('2026-12-05', 'today', undefined, undefined, ref), true);
+  assert.equal(isDateInRange('2026-12-04', 'today', undefined, undefined, ref), false);
+  assert.equal(isDateInRange('2026-12-04', 'yesterday', undefined, undefined, ref), true);
+
+  const metrics = computeDashboardMetrics(mockState, 'this_month', undefined, undefined, ref);
+  assert.equal(metrics.totalSales, 42500);
+  assert.equal(metrics.totalReceivables, 22500); // 42500 - 20000
+  assert.equal(metrics.totalExpenses, 5000);
+  assert.equal(metrics.lowStockAlerts, 1); // Calcium Carbonate (900 <= 1200)
+});
+
+test('parseSpreadsheetId extracts ID from Google Sheets URLs and raw IDs', () => {
+  assert.equal(
+    parseSpreadsheetId('https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit#gid=0'),
+    '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'
+  );
+  assert.equal(parseSpreadsheetId('  1AbC_123-xyz  '), '1AbC_123-xyz');
+  assert.equal(parseSpreadsheetId(''), '');
+});
+
+test('applyWarehouseTransfer splits partial stock cleanly and conserves total inventory', () => {
+  const res = applyWarehouseTransfer(mockState, {
+    itemType: 'raw_material',
+    itemId: 'rm-1',
+    quantity: 500,
+    toWarehouse: 'Dhaka Main Warehouse',
+    date: '2026-12-05',
+  });
+  assert.equal(res.error, undefined);
+  const totalPvc = res.nextState.rawMaterials
+    .filter((r) => r.name === 'PVC Resin SG-5')
+    .reduce((sum, r) => sum + r.currentStock, 0);
+  assert.equal(totalPvc, 2500);
+  assert.equal(res.nextState.rawMaterials.length, 3);
+  assert.equal(res.nextState.transactions[0].type, 'Stock In');
+  assert.equal(res.nextState.transactions[1].type, 'Stock Out');
+});
+
+test('applyDeleteTransaction reverses stock mutation and computeChartSeries populates 6 months', () => {
+  const afterDelete = applyDeleteTransaction(mockState, 'tx-1');
+  assert.equal(afterDelete.transactions.length, 0);
+  assert.equal(afterDelete.products[0].currentStock, 250); // 200 + 50 reversed sale
+
+  const series = computeChartSeries(mockState);
+  assert.equal(series.monthlyLabels.length, 6);
+  assert.equal(series.monthlySales[5], 42500);
+});
+
+test('computeDashboardMetrics floors netProfit at 0 when expenses exceed sales margin', () => {
+  const ref = new Date('2026-12-05T12:00:00');
+  const expenseHeavyState: ERPState = {
+    ...mockState,
+    transactions: [],
+    expenses: [
+      {
+        id: 'exp-zero-1',
+        refNumber: 'EXP-0001',
+        date: '2026-12-05',
+        category: 'Factory Rent',
+        description: 'Monthly operating expenses',
+        amount: 332000,
+        paymentMethod: 'Bank Transfer',
+        status: 'Paid',
+      },
+    ],
+  };
+
+  const metrics = computeDashboardMetrics(expenseHeavyState, 'this_year', undefined, undefined, ref);
+  assert.equal(metrics.totalSales, 0);
+  assert.equal(metrics.totalExpenses, 332000);
+  assert.equal(metrics.netProfit, 0);
+  assert.equal(formatBDT(metrics.netProfit), '৳ 0.00');
+});
+
+import { t } from './i18n';
+import { applyUpdateExpense, applyUpdateTransaction } from './erpCalculations';
+
+test('i18n supports English, Bangla, and Chinese translations', () => {
+  assert.equal(t('en', 'netProfit'), 'Net Profit');
+  assert.equal(t('bn', 'netProfit'), 'নিট মুনাফা');
+  assert.equal(t('zh', 'netProfit'), '净利润');
+  assert.equal(t('zh', 'navDashboard'), '仪表盘');
+  assert.equal(t('en', 'customItem'), 'Custom Item');
+  assert.equal(t('bn', 'customItem'), 'কাস্টম আইটেম');
+  assert.equal(t('zh', 'customItem'), '自定义品名');
+});
+
+test('applyUpdateTransaction reverses prior stock mutation, enforces availability, and preserves custom item names', () => {
+  // Original tx-1 was Sale of 50 prd-1 (currentStock = 200). Changing qty to 80 should result in 200 + 50 - 80 = 170
+  const editedSale = applyUpdateTransaction(mockState, {
+    ...mockState.transactions[0],
+    quantity: 80,
+    unitPrice: 900,
+    totalAmount: 72000,
+    itemName: 'PVC Wall Panel - Custom Walnut Order',
+  });
+  assert.equal(editedSale.error, undefined);
+  assert.equal(editedSale.nextState.products[0].currentStock, 170);
+  assert.equal(editedSale.nextState.transactions[0].totalAmount, 72000);
+  assert.equal(editedSale.nextState.transactions[0].itemName, 'PVC Wall Panel - Custom Walnut Order');
+
+  // Trying to sell 500 units (available after reversal is only 250) must return an error without mutating stock
+  const overSell = applyUpdateTransaction(mockState, {
+    ...mockState.transactions[0],
+    quantity: 500,
+  });
+  assert.ok(overSell.error?.includes('Insufficient stock'));
+  assert.equal(overSell.nextState.products[0].currentStock, 200);
+
+  // Updating an expense succeeds cleanly
+  const expRes = applyUpdateExpense(mockState, {
+    ...mockState.expenses[0],
+    description: 'Updated Extrusion Line Power',
+    amount: 7250.5,
+  });
+  assert.equal(expRes.error, undefined);
+  assert.equal(expRes.nextState.expenses[0].amount, 7250.5);
+});
+
+import { INITIAL_ERP_STATE, MAIN_WAREHOUSE_NAME } from '../data/seedData';
+import {
+  applyQuickRestockPurchase,
+  applyRemoveWarehouse,
+  applyRenameWarehouse,
+  computeLowStockAlertItems,
+} from './erpCalculations';
+
+test('INITIAL_ERP_STATE starts with zero expenses and single main warehouse', () => {
+  const ref = new Date('2026-12-05T12:00:00');
+  assert.equal(INITIAL_ERP_STATE.expenses.length, 0);
+  assert.deepEqual(INITIAL_ERP_STATE.warehouses, [MAIN_WAREHOUSE_NAME]);
+  assert.ok(INITIAL_ERP_STATE.rawMaterials.every((rm) => rm.warehouse === MAIN_WAREHOUSE_NAME));
+  assert.ok(INITIAL_ERP_STATE.products.every((p) => p.warehouse === MAIN_WAREHOUSE_NAME));
+  const metrics = computeDashboardMetrics(INITIAL_ERP_STATE, 'this_year', undefined, undefined, ref);
+  assert.equal(metrics.totalExpenses, 0);
+  assert.equal(formatBDT(metrics.totalExpenses), '৳ 0.00');
+});
+
+test('computeLowStockAlertItems prioritizes product-making raw materials and supports custom alerts & quick restock', () => {
+  // Calcium Carbonate in mockState is below reorderLevel and linked via bom-1 to PVC Wall Panel - Warm Oak
+  const alerts = computeLowStockAlertItems(mockState);
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].name, 'Calcium Carbonate');
+  assert.equal(alerts[0].isProductMakingMaterial, true);
+  assert.deepEqual(alerts[0].usedInProducts, ['PVC Wall Panel - Warm Oak']);
+
+  // Add a custom manual raw material alert linked to finished product
+  const withCustom: ERPState = {
+    ...mockState,
+    customLowStockAlerts: [
+      {
+        id: 'alt-1',
+        code: 'ALT-0001',
+        itemName: 'Titanium Dioxide Pigment',
+        category: 'raw_material',
+        linkedProducts: 'PVC Wall Panel - Warm Oak',
+        currentStock: 15,
+        thresholdQty: 50,
+        unit: 'KG',
+        unitCost: 420,
+        warehouse: MAIN_WAREHOUSE_NAME,
+        notes: 'Urgent pigment order',
+        active: true,
+        updatedAt: '2026-12-05T10:00:00Z',
+      },
+    ],
+  };
+
+  const withCustomAlerts = computeLowStockAlertItems(withCustom);
+  assert.equal(withCustomAlerts.length, 2);
+  assert.ok(withCustomAlerts.some((a) => a.source === 'custom_alert' && a.name === 'Titanium Dioxide Pigment'));
+
+  // Restock Calcium Carbonate via quick purchase and verify alert clears and PUR-xxxx tx is created
+  const restocked = applyQuickRestockPurchase(withCustom, {
+    alertId: 'rm-2',
+    source: 'catalog_raw_material',
+    itemId: 'rm-2',
+    itemType: 'raw_material',
+    itemName: 'Calcium Carbonate',
+    quantity: 500,
+    unit: 'KG',
+    unitPrice: 28,
+    counterparty: 'Padma Minerals',
+    warehouse: MAIN_WAREHOUSE_NAME,
+    paymentStatus: 'Paid',
+    paidAmount: 14000,
+    date: '2026-12-05',
+    notes: 'Restock test',
+  });
+  assert.equal(restocked.error, undefined);
+  assert.equal(restocked.nextState.rawMaterials[1].currentStock, 1400);
+  assert.equal(restocked.nextState.transactions[0].type, 'Purchase');
+  assert.ok(restocked.nextState.transactions[0].refNumber.startsWith('PUR-'));
+
+  const afterRestockAlerts = computeLowStockAlertItems(restocked.nextState);
+  assert.equal(afterRestockAlerts.some((a) => a.itemId === 'rm-2'), false);
+});
+
+test('applyRenameWarehouse and applyRemoveWarehouse keep references consistent and enforce at least one warehouse', () => {
+  const renamed = applyRenameWarehouse(INITIAL_ERP_STATE, MAIN_WAREHOUSE_NAME, 'Barpa Central Depot');
+  assert.equal(renamed.error, undefined);
+  assert.deepEqual(renamed.nextState.warehouses, ['Barpa Central Depot']);
+  assert.ok(renamed.nextState.rawMaterials.every((rm) => rm.warehouse === 'Barpa Central Depot'));
+
+  const cannotRemoveLast = applyRemoveWarehouse(renamed.nextState, 'Barpa Central Depot');
+  assert.ok(cannotRemoveLast.error?.includes('At least one'));
+});
