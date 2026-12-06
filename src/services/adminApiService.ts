@@ -16,6 +16,10 @@ export interface AuthLoginResponse {
 
 async function parseJson<T>(res: Response): Promise<T> {
   const text = await res.text();
+  const trimmed = text.trim().toLowerCase();
+  if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
+    throw new Error('Static Hosting Mode: Backend API route not found (Netlify/Static fallback).');
+  }
   let data: (T & { error?: string }) | null = null;
   try {
     data = JSON.parse(text) as T & { error?: string };
