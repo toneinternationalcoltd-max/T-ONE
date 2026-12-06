@@ -15,11 +15,20 @@ export interface AuthLoginResponse {
 }
 
 async function parseJson<T>(res: Response): Promise<T> {
-  const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `Server request failed (${res.status}).`);
+  const text = await res.text();
+  let data: (T & { error?: string }) | null = null;
+  try {
+    data = JSON.parse(text) as T & { error?: string };
+  } catch {
+    if (!res.ok) {
+      throw new Error(`Server request failed (${res.status}): ${text.trim().slice(0, 150) || res.statusText}`);
+    }
+    throw new Error(`Invalid server response (${res.status}): expected JSON.`);
   }
-  return data;
+  if (!res.ok) {
+    throw new Error(data?.error || `Server request failed (${res.status}).`);
+  }
+  return data as T;
 }
 
 export async function fetchAuthStatus(token: string | null): Promise<AuthStatusResponse> {
