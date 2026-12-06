@@ -1481,27 +1481,6 @@ export default function App() {
         {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6">
           <div key={activeTab} className="liquid-panel-enter mx-auto max-w-[1440px]">
-            {/* Explicit VIEW ONLY MODE Indicator Banner */}
-            {role === 'Viewer' && (
-              <div className="liquid-glass-subsurface mb-4 flex flex-wrap items-center justify-between gap-2 border-amber-300/70 bg-amber-50/70 px-4 py-2.5 text-xs dark:border-amber-500/30 dark:bg-amber-950/35">
-                <div className="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-200">
-                  <Eye className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span>{t(lang, 'readOnlyViewer')}</span>
-                </div>
-                <div className="flex items-center gap-2 text-[11px] text-amber-800 dark:text-amber-300">
-                  <span>{activeCompanyConfig.name}</span>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => setAuthModalOpen(true)}
-                    className="font-semibold underline hover:no-underline"
-                  >
-                    Unlock Admin Mode
-                  </button>
-                </div>
-              </div>
-            )}
-
             {activeTab === 'dashboard' && (
               <DashboardView
                 state={state}
