@@ -86,6 +86,7 @@ import {
   saveErpRecordToFirestore,
   syncFullWorkspaceToFirestore,
 } from './services/firestoreService';
+import { loadWorkspaceFromSupabase, syncWorkspaceToSupabase } from './services/supabaseService';
 import { DashboardView } from './components/DashboardView';
 import { RawMaterialManager } from './components/RawMaterialManager';
 import { ProductManager } from './components/ProductManager';
@@ -221,9 +222,16 @@ export default function App() {
       })
       .catch(() => undefined);
 
-    void fetchCompanyStateFromServer(activeCompanyId)
+    void loadWorkspaceFromSupabase(activeCompanyId)
+      .then((supabaseState) => {
+        if (supabaseState) {
+          setState(supabaseState);
+          return;
+        }
+        return fetchCompanyStateFromServer(activeCompanyId);
+      })
       .then((srvState) => {
-        if (srvState) setState(srvState);
+        if (srvState && typeof srvState === 'object') setState(srvState);
       })
       .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -391,6 +399,7 @@ export default function App() {
     } catch {
       // ignore
     }
+    void syncWorkspaceToSupabase(activeCompanyId, state).catch(() => undefined);
   }, [state, activeCompanyId]);
 
   useEffect(() => {

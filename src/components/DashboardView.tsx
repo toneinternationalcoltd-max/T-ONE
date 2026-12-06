@@ -499,6 +499,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
   }, [state.warehouses, state.rawMaterials, state.products]);
 
+  const partyDuesList = useMemo(() => {
+    const map = new Map<string, { counterparty: string; type: 'Customer' | 'Supplier'; totalDue: number; txCount: number }>();
+    for (const tx of state.transactions) {
+      const due = Math.max(0, (tx.totalAmount || 0) - (tx.paidAmount || 0));
+      if (due <= 0 && tx.paymentStatus === 'Paid') continue;
+      const key = (tx.counterparty || 'General Counterparty').trim();
+      const partyType = tx.type === 'Sale' ? 'Customer' : 'Supplier';
+      const existing = map.get(key) || { counterparty: key, type: partyType, totalDue: 0, txCount: 0 };
+      existing.totalDue += due;
+      existing.txCount += 1;
+      map.set(key, existing);
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalDue - a.totalDue);
+  }, [state.transactions]);
+
+  const totalPartyDueAmount = useMemo(() => {
+    return partyDuesList.reduce((sum, p) => sum + p.totalDue, 0);
+  }, [partyDuesList]);
+
   const chartAxisTick = isDark ? '#cbd5e1' : '#475569';
   const chartGridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
   const chartLegendColor = isDark ? '#e2e8f0' : '#334155';
@@ -727,6 +746,87 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* All Party Dues & Outstanding Balances Summary */}
+      <section aria-label="Party Dues and Outstanding Balances" className="liquid-glass-card p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <ModernIcon styleMode={iconStyle} tone="amber" size="sm">
+              <Wallet className="h-3.5 w-3.5" />
+            </ModernIcon>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                All Party Dues &amp; Outstanding Balances
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Customer receivables and supplier payables outstanding accounts
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Total Due:
+              </span>
+              <span className="ml-1.5 font-mono-num text-sm font-bold text-amber-700 dark:text-amber-400">
+                {fmtMoney(totalPartyDueAmount)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('transactions')}
+              className="liquid-drop-glass px-3 py-1.5 text-xs font-semibold"
+            >
+              View Ledger
+            </button>
+          </div>
+        </div>
+
+        {partyDuesList.length === 0 ? (
+          <div className="liquid-glass-subsurface py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            No outstanding party dues recorded. All accounts are fully settled.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200/70 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                  <th className="pb-2.5 pl-2">Party / Counterparty Name</th>
+                  <th className="pb-2.5">Party Type</th>
+                  <th className="pb-2.5 text-center">Unsettled Invoices</th>
+                  <th className="pb-2.5 pr-2 text-right">Outstanding Due Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/60">
+                {partyDuesList.map((party) => (
+                  <tr key={party.counterparty} className="hover:bg-white/40 dark:hover:bg-slate-800/30">
+                    <td className="py-2.5 pl-2 font-medium text-slate-900 dark:text-slate-100">
+                      {party.counterparty}
+                    </td>
+                    <td className="py-2.5">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          party.type === 'Customer'
+                            ? 'bg-sky-500/10 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300'
+                            : 'bg-purple-500/10 text-purple-700 dark:bg-purple-400/15 dark:text-purple-300'
+                        }`}
+                      >
+                        {party.type}
+                      </span>
+                    </td>
+                    <td className="py-2.5 text-center font-mono-num text-slate-700 dark:text-slate-300">
+                      {party.txCount}
+                    </td>
+                    <td className="py-2.5 pr-2 text-right font-mono-num font-semibold text-amber-700 dark:text-amber-400">
+                      {fmtMoney(party.totalDue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Interactive Chart.js Analytics Grid (7 Dedicated Manufacturing & Financial Charts) */}
       {showCharts && (
