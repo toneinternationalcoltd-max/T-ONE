@@ -201,6 +201,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   }, [expenses, search]);
 
   const openTxModal = (defaultType: TransactionType) => {
+    if (!canWrite) return;
     setEditingTx(null);
     setTxType(defaultType);
     const isRaw = defaultType === 'Purchase';
@@ -226,6 +227,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   };
 
   const openEditTxModal = (tx: StockTransaction) => {
+    if (!canWrite) return;
     setEditingTx(tx);
     setTxType(tx.type);
     setItemType(tx.itemType);
@@ -250,6 +252,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   };
 
   const openExpCreateModal = () => {
+    if (!canWrite) return;
     setEditingExp(null);
     setExpCategory('Electricity & Power');
     setExpDesc('');
@@ -261,6 +264,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   };
 
   const openExpEditModal = (exp: ExpenseRecord) => {
+    if (!canWrite) return;
     setEditingExp(exp);
     setExpCategory(exp.category);
     setExpDesc(exp.description);
@@ -272,6 +276,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   };
 
   const openTransferModal = () => {
+    if (!canWrite) return;
     const firstRm = rawMaterials[0];
     setTrItemType('raw_material');
     setTrItemId(firstRm?.id || '');
@@ -589,7 +594,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   type="button"
                   onClick={() => setTab(key)}
                   className={`rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:px-3 ${
-                    tab === key ? 'liquid-drop-tab-active shadow-sm' : 'liquid-drop-tab text-slate-600'
+                    tab === key ? 'liquid-drop-tab-active shadow-sm' : 'liquid-drop-tab text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {label}
@@ -605,7 +610,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search ref, item, party..."
                 aria-label="Search ledger entries"
-                className="liquid-input w-full py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400"
+                className="liquid-input w-full py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 dark:text-slate-100"
               />
             </div>
           </div>
@@ -614,64 +619,65 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
             <button
               type="button"
               onClick={handleExportXLSX}
-              className="liquid-drop-glass px-2.5 py-1.5 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0"
+              className="liquid-drop-glass px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
             >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 inline mr-1" /> XLSX
+              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400 inline mr-1" /> XLSX
             </button>
             <button
               type="button"
               onClick={handleExportPDF}
-              className="liquid-drop-glass px-2.5 py-1.5 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0"
+              className="liquid-drop-glass px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
             >
-              <FileText className="h-3.5 w-3.5 text-slate-700 inline mr-1" /> PDF
+              <FileText className="h-3.5 w-3.5 text-slate-700 dark:text-slate-200 inline mr-1" /> PDF
             </button>
-            {onAddWarehouse && (
+            {canWrite && onAddWarehouse && (
               <button
                 type="button"
-                disabled={!canWrite}
                 onClick={() => {
                   setNewWhName('');
                   setWhModalOpen(true);
                 }}
-                className="liquid-drop-glass px-2.5 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="liquid-drop-glass px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
               >
                 <Warehouse className="h-3.5 w-3.5 inline mr-1" /> Warehouses
               </button>
             )}
-            {onTransferStock && (
+            {canWrite && onTransferStock && (
               <button
                 type="button"
-                disabled={!canWrite}
                 onClick={openTransferModal}
-                className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5 inline mr-1" /> {t(lang, 'transferStock')}
               </button>
             )}
-            <button
-              type="button"
-              disabled={!canWrite}
-              onClick={() => openTxModal('Purchase')}
-              className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5 inline mr-1" /> New Purchase
-            </button>
-            <button
-              type="button"
-              disabled={!canWrite}
-              onClick={() => openTxModal('Sale')}
-              className="liquid-drop-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5 inline mr-1" /> New Sale
-            </button>
-            <button
-              type="button"
-              disabled={!canWrite}
-              onClick={openExpCreateModal}
-              className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5 inline mr-1" /> {t(lang, 'recordExpense')}
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => openTxModal('Purchase')}
+                className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5 inline mr-1" /> New Purchase
+              </button>
+            )}
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => openTxModal('Sale')}
+                className="liquid-drop-primary px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5 inline mr-1" /> New Sale
+              </button>
+            )}
+            {canWrite && (
+              <button
+                type="button"
+                onClick={openExpCreateModal}
+                className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5 inline mr-1" /> {t(lang, 'recordExpense')}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -679,31 +685,31 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       {tab === 'expenses' ? (
         <div className="liquid-table-wrap overflow-hidden">
           {/* Mobile Expenses Cards */}
-          <div className="divide-y divide-sky-900/15 md:hidden">
+          <div className="divide-y divide-sky-900/15 dark:divide-slate-700/60 md:hidden">
             {filteredExpenses.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">No expense records found.</div>
+              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">No expense records found.</div>
             ) : (
               filteredExpenses.map((ex) => (
                 <div key={ex.id} className="space-y-2 p-4 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-mono-num font-semibold text-slate-900">{ex.refNumber}</div>
-                      <div className="font-medium text-slate-800">{ex.category}</div>
+                      <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">{ex.refNumber}</div>
+                      <div className="font-medium text-slate-800 dark:text-slate-200">{ex.category}</div>
                     </div>
                     <div className="text-right">
-                      <div className="font-mono-num font-semibold text-slate-900">{formatBDT(ex.amount)}</div>
-                      <div className="text-[11px] text-emerald-700">{ex.status}</div>
+                      <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">{formatBDT(ex.amount)}</div>
+                      <div className="text-[11px] text-emerald-700 dark:text-emerald-400">{ex.status}</div>
                     </div>
                   </div>
-                  <div className="text-slate-600">{ex.description}</div>
-                  <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500">
+                  <div className="text-slate-600 dark:text-slate-300">{ex.description}</div>
+                  <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400">
                     <span>{formatDateDDMMYYYY(ex.date)} · {ex.paymentMethod}</span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => runDecisionTriage('expense', ex.refNumber, ex as unknown as Record<string, unknown>)}
                         aria-label={`AI Triage ${ex.refNumber}`}
-                        className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-700"
+                        className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-700 dark:text-sky-400"
                       >
                         <Sparkles className="h-3 w-3" /> {t(lang, 'aiTriage')}
                       </button>
@@ -712,7 +718,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           type="button"
                           onClick={() => openExpEditModal(ex)}
                           aria-label={`Edit expense ${ex.refNumber}`}
-                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700"
+                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700 dark:text-slate-300 dark:hover:text-sky-400"
                         >
                           <Edit2 className="h-3.5 w-3.5" />
                         </button>
@@ -722,7 +728,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           type="button"
                           onClick={() => setDeleteExpTarget(ex)}
                           aria-label={`Delete expense ${ex.refNumber}`}
-                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600"
+                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -737,7 +743,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           {/* Desktop Expenses Table */}
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
-              <thead className="liquid-thead text-slate-600">
+              <thead className="liquid-thead text-slate-600 dark:text-slate-300">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Ref</th>
                   <th className="px-4 py-3 font-semibold">Date</th>
@@ -749,18 +755,18 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <th className="px-4 py-3 text-right font-semibold">{t(lang, 'actions')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-sky-900/10">
+              <tbody className="divide-y divide-sky-900/10 dark:divide-slate-700/60">
                 {filteredExpenses.map((ex) => (
-                  <tr key={ex.id} className="transition-colors hover:bg-white/60">
-                    <td className="px-4 py-3 font-mono-num font-semibold text-slate-900">{ex.refNumber}</td>
-                    <td className="px-4 py-3 font-mono-num text-slate-600">{formatDateDDMMYYYY(ex.date)}</td>
-                    <td className="px-4 py-3 font-medium text-slate-800">{ex.category}</td>
-                    <td className="px-4 py-3 text-slate-600">{ex.description}</td>
-                    <td className="px-4 py-3 text-slate-600">{ex.paymentMethod}</td>
-                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900">
+                  <tr key={ex.id} className="transition-colors hover:bg-white/60 dark:hover:bg-slate-800/45">
+                    <td className="px-4 py-3 font-mono-num font-semibold text-slate-900 dark:text-slate-100">{ex.refNumber}</td>
+                    <td className="px-4 py-3 font-mono-num text-slate-600 dark:text-slate-300">{formatDateDDMMYYYY(ex.date)}</td>
+                    <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100">{ex.category}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{ex.description}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{ex.paymentMethod}</td>
+                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                       {formatBDT(ex.amount)}
                     </td>
-                    <td className="px-4 py-3 font-medium text-emerald-700">{ex.status}</td>
+                    <td className="px-4 py-3 font-medium text-emerald-700 dark:text-emerald-400">{ex.status}</td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -768,7 +774,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           onClick={() => runDecisionTriage('expense', ex.refNumber, ex as unknown as Record<string, unknown>)}
                           aria-label={`AI Triage ${ex.refNumber}`}
                           title={t(lang, 'aiTriage')}
-                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700"
+                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700 dark:text-slate-300 dark:hover:text-sky-400"
                         >
                           <Sparkles className="h-3.5 w-3.5" />
                         </button>
@@ -777,7 +783,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             type="button"
                             onClick={() => openExpEditModal(ex)}
                             aria-label={`Edit expense ${ex.refNumber}`}
-                            className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700"
+                            className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700 dark:text-slate-300 dark:hover:text-sky-400"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </button>
@@ -787,7 +793,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             type="button"
                             onClick={() => setDeleteExpTarget(ex)}
                             aria-label={`Delete expense ${ex.refNumber}`}
-                            className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600"
+                            className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -803,9 +809,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       ) : (
         <div className="liquid-table-wrap overflow-hidden">
           {/* Mobile Transactions Cards */}
-          <div className="divide-y divide-sky-900/15 md:hidden">
+          <div className="divide-y divide-sky-900/15 dark:divide-slate-700/60 md:hidden">
             {filteredTx.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">No ledger movements found.</div>
+              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">No ledger movements found.</div>
             ) : (
               filteredTx.map((tx) => {
                 const balance = Math.max(0, tx.totalAmount - tx.paidAmount);
@@ -813,36 +819,36 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <div key={tx.id} className="space-y-2 p-4 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-mono-num font-semibold text-slate-900">
+                        <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                           {tx.refNumber} · {tx.type}
                         </div>
-                        <div className="font-medium text-slate-900">{tx.itemName}</div>
-                        <div className="text-[11px] text-slate-500">{tx.warehouse}</div>
+                        <div className="font-medium text-slate-900 dark:text-slate-100">{tx.itemName}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{tx.warehouse}</div>
                       </div>
                       <div className="text-right">
-                        <div className="font-mono-num font-semibold text-slate-900">{formatBDT(tx.totalAmount)}</div>
-                        <div className="font-mono-num text-[11px] text-slate-600">
+                        <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">{formatBDT(tx.totalAmount)}</div>
+                        <div className="font-mono-num text-[11px] text-slate-600 dark:text-slate-300">
                           {formatNumber(tx.quantity, 2)} {tx.unit}
                         </div>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {formatDateDDMMYYYY(tx.date)} · {tx.counterparty}
                       </div>
                       <div>
                         {tx.paymentStatus === 'Paid' ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Paid
                           </span>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono-num font-medium text-amber-700">Due {formatBDT(balance)}</span>
+                            <span className="font-mono-num font-medium text-amber-700 dark:text-amber-400">Due {formatBDT(balance)}</span>
                             {canWrite && (
                               <button
                                 type="button"
                                 onClick={() => onSettleTransaction(tx.id)}
-                                className="liquid-drop-glass px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                                className="liquid-drop-glass px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                               >
                                 Mark Paid
                               </button>
@@ -851,12 +857,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center justify-end gap-1 border-t border-sky-900/10 pt-2">
+                    <div className="flex items-center justify-end gap-1 border-t border-sky-900/10 pt-2 dark:border-slate-700/60">
                       <button
                         type="button"
                         onClick={() => runDecisionTriage('transaction', tx.refNumber, tx as unknown as Record<string, unknown>)}
                         aria-label={`AI Triage ${tx.refNumber}`}
-                        className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-700"
+                        className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-700 dark:text-sky-400"
                       >
                         <Sparkles className="h-3 w-3" /> {t(lang, 'aiTriage')}
                       </button>
@@ -865,7 +871,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           type="button"
                           onClick={() => openEditTxModal(tx)}
                           aria-label={`Edit ${tx.refNumber}`}
-                          className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700"
+                          className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                         >
                           <Edit2 className="h-3 w-3" /> {t(lang, 'edit')}
                         </button>
@@ -875,7 +881,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           type="button"
                           onClick={() => setDeleteTxTarget(tx)}
                           aria-label={`Void ${tx.refNumber}`}
-                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600"
+                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -890,7 +896,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           {/* Desktop Transactions Table */}
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
-              <thead className="liquid-thead text-slate-600">
+              <thead className="liquid-thead text-slate-600 dark:text-slate-300">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Ref</th>
                   <th className="px-4 py-3 font-semibold">Date</th>
@@ -903,44 +909,44 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <th className="px-4 py-3 text-right font-semibold">{t(lang, 'actions')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-sky-900/10">
+              <tbody className="divide-y divide-sky-900/10 dark:divide-slate-700/60">
                 {filteredTx.map((tx) => {
                   const balance = Math.max(0, tx.totalAmount - tx.paidAmount);
                   return (
-                    <tr key={tx.id} className="transition-colors hover:bg-white/60">
-                      <td className="px-4 py-3 font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                    <tr key={tx.id} className="transition-colors hover:bg-white/60 dark:hover:bg-slate-800/45">
+                      <td className="px-4 py-3 font-mono-num font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         {tx.refNumber}
                       </td>
-                      <td className="px-4 py-3 font-mono-num text-slate-600 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono-num text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {formatDateDDMMYYYY(tx.date)}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">{tx.type}</td>
+                      <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">{tx.type}</td>
                       <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{tx.itemName}</div>
-                        <div className="text-[11px] text-slate-500">{tx.warehouse}</div>
+                        <div className="font-medium text-slate-900 dark:text-slate-100">{tx.itemName}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{tx.warehouse}</div>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{tx.counterparty}</td>
-                      <td className="px-4 py-3 text-right font-mono-num text-slate-900 whitespace-nowrap">
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{tx.counterparty}</td>
+                      <td className="px-4 py-3 text-right font-mono-num text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         {formatNumber(tx.quantity, 2)} {tx.unit}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         {formatBDT(tx.totalAmount)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {tx.paymentStatus === 'Paid' ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Paid
                           </span>
                         ) : (
                           <div className="flex items-center gap-2">
-                            <span className="font-mono-num font-medium text-amber-700">
+                            <span className="font-mono-num font-medium text-amber-700 dark:text-amber-400">
                               Due {formatBDT(balance)}
                             </span>
                             {canWrite && (
                               <button
                                 type="button"
                                 onClick={() => onSettleTransaction(tx.id)}
-                                className="liquid-drop-glass px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                                className="liquid-drop-glass px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                               >
                                 Mark Paid
                               </button>
@@ -955,7 +961,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             onClick={() => runDecisionTriage('transaction', tx.refNumber, tx as unknown as Record<string, unknown>)}
                             aria-label={`AI Triage ${tx.refNumber}`}
                             title={t(lang, 'aiTriage')}
-                            className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700"
+                            className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700 dark:text-slate-300 dark:hover:text-sky-400"
                           >
                             <Sparkles className="h-3.5 w-3.5" />
                           </button>
@@ -965,7 +971,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               onClick={() => openEditTxModal(tx)}
                               aria-label={`Edit ${tx.refNumber}`}
                               title="Edit entry & adjust stock"
-                              className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700"
+                              className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700 dark:text-slate-300 dark:hover:text-sky-400"
                             >
                               <Edit2 className="h-3.5 w-3.5" />
                             </button>
@@ -976,7 +982,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               onClick={() => setDeleteTxTarget(tx)}
                               aria-label={`Void ${tx.refNumber}`}
                               title="Void entry & reverse stock"
-                              className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600"
+                              className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -993,16 +999,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       )}
 
       {/* Add / Edit Transaction Modal */}
-      {txModalOpen && (
+      {canWrite && txModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-4"
+          className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="tx-modal-title"
         >
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 id="tx-modal-title" className="text-base font-semibold text-slate-900">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[92vh] w-full max-w-lg overflow-y-auto p-4 sm:p-6">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="tx-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingTx
                   ? `${t(lang, 'editTransaction')} (${editingTx.refNumber})`
                   : t(lang, 'recordTransaction')}
@@ -1011,21 +1017,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 type="button"
                 onClick={() => setTxModalOpen(false)}
                 aria-label="Close transaction modal"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <form onSubmit={handleTxSubmit} className="mt-4 space-y-3">
               {formError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 px-3 py-2 text-xs text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {formError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="tx-type" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-type" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Transaction Type
                   </label>
                   <select
@@ -1038,7 +1044,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         setUnitPrice(resolveDefaultUnitPrice(itemType, itemId, nextType));
                       }
                     }}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                   >
                     <option value="Purchase">Purchase (Stock In)</option>
                     <option value="Sale">Sale (Stock Out)</option>
@@ -1049,7 +1055,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="tx-item-type" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-item-type" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Inventory Pool
                   </label>
                   <select
@@ -1066,7 +1072,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         setCustomUnit(resolveCatalogItemUnit(next, nextId));
                       }
                     }}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                   >
                     <option value="raw_material">Raw Material</option>
                     <option value="product">Finished Product</option>
@@ -1075,10 +1081,10 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               </div>
 
               {/* Catalog Item vs Custom Item Switch */}
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+              <div className="liquid-glass-subsurface p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-800">Item Selection Mode</span>
-                  <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">Item Selection Mode</span>
+                  <div className="liquid-glass-subsurface inline-flex p-0.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -1091,8 +1097,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           setUnitPrice(resolveDefaultUnitPrice(itemType, first.id, txType));
                         }
                       }}
-                      className={`rounded px-2.5 py-1 text-[11px] font-medium ${
-                        !useCustomItem ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                        !useCustomItem ? 'liquid-drop-tab-active' : 'liquid-drop-tab text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {t(lang, 'catalogItem')}
@@ -1100,8 +1106,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     <button
                       type="button"
                       onClick={() => setUseCustomItem(true)}
-                      className={`rounded px-2.5 py-1 text-[11px] font-medium ${
-                        useCustomItem ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                        useCustomItem ? 'liquid-drop-tab-active' : 'liquid-drop-tab text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {t(lang, 'customItem')}
@@ -1111,7 +1117,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
                 {!useCustomItem && (
                   <div>
-                    <label htmlFor="tx-item" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="tx-item" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                       Select Catalog Item *
                     </label>
                     <select
@@ -1131,7 +1137,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           if (found.warehouse) setWarehouse(found.warehouse);
                         }
                       }}
-                      className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                      className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                     >
                       {(itemType === 'raw_material' ? rawMaterials : products).map((it) => (
                         <option key={it.id} value={it.id}>
@@ -1144,7 +1150,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                   <div className="sm:col-span-2">
-                    <label htmlFor="tx-custom-name" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="tx-custom-name" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                       {useCustomItem ? 'Custom Item Name *' : 'Customizable Ledger Item Name'}
                     </label>
                     <input
@@ -1153,11 +1159,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       value={customItemName}
                       onChange={(e) => setCustomItemName(e.target.value)}
                       placeholder="Type custom product or material name..."
-                      className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                      className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label htmlFor="tx-custom-unit" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="tx-custom-unit" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                       Unit
                     </label>
                     <input
@@ -1166,18 +1172,18 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       value={customUnit}
                       onChange={(e) => setCustomUnit(e.target.value)}
                       placeholder="PCS / KG / Roll"
-                      className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                      className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                     />
                   </div>
                 </div>
 
                 {useCustomItem && !editingTx && onCreateCustomCatalogItem && (
-                  <label className="flex items-center gap-2 text-xs text-slate-700">
+                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                     <input
                       type="checkbox"
                       checked={saveToCatalog}
                       onChange={(e) => setSaveToCatalog(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-700"
+                      className="rounded border-slate-300 text-blue-700 dark:border-slate-600"
                     />
                     <span>
                       Also add this custom item to {itemType === 'raw_material' ? 'Raw Material' : 'Product'} Catalog
@@ -1188,7 +1194,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="tx-qty" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Qty *
                   </label>
                   <input
@@ -1197,11 +1203,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     step="0.01"
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 font-mono-num text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 font-mono-num text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="tx-price" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-price" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Unit Price (BDT)
                   </label>
                   <input
@@ -1210,11 +1216,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     step="0.01"
                     value={unitPrice}
                     onChange={(e) => setUnitPrice(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 font-mono-num text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 font-mono-num text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="tx-paid" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-paid" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Paid (BDT)
                   </label>
                   <input
@@ -1224,19 +1230,19 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     value={paidAmount}
                     onChange={(e) => setPaidAmount(e.target.value)}
                     placeholder="Full"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 font-mono-num text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 font-mono-num text-xs"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                <span className="text-slate-600">Calculated Total Amount:</span>
-                <strong className="font-mono-num text-slate-900">{formatBDT(previewTotal)}</strong>
+              <div className="liquid-glass-subsurface flex items-center justify-between px-3 py-2 text-xs">
+                <span className="text-slate-600 dark:text-slate-300">Calculated Total Amount:</span>
+                <strong className="font-mono-num text-slate-900 dark:text-slate-100">{formatBDT(previewTotal)}</strong>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="tx-party" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-party" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Supplier / Customer
                   </label>
                   <input
@@ -1244,11 +1250,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     type="text"
                     value={counterparty}
                     onChange={(e) => setCounterparty(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="tx-date" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-date" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Date
                   </label>
                   <input
@@ -1256,21 +1262,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     type="date"
                     value={txDate}
                     onChange={(e) => setTxDate(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="tx-wh" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-wh" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Warehouse
                   </label>
                   <select
                     id="tx-wh"
                     value={warehouse}
                     onChange={(e) => setWarehouse(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                   >
                     {warehouses.map((w) => (
                       <option key={w} value={w}>{w}</option>
@@ -1278,7 +1284,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="tx-notes" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tx-notes" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Notes
                   </label>
                   <input
@@ -1286,22 +1292,22 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     type="text"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setTxModalOpen(false)}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   {t(lang, 'cancel')}
                 </button>
                 <button
                   type="submit"
-                  className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
+                  className="liquid-drop-primary px-4 py-2 text-xs font-medium text-white"
                 >
                   {editingTx ? 'Save Changes' : 'Record Entry'}
                 </button>
@@ -1312,35 +1318,35 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       )}
 
       {/* Warehouse Transfer Modal */}
-      {transferModalOpen && onTransferStock && (
+      {canWrite && transferModalOpen && onTransferStock && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-4"
+          className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="tr-modal-title"
         >
-          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 id="tr-modal-title" className="text-base font-semibold text-slate-900">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[92vh] w-full max-w-md overflow-y-auto p-4 sm:p-6">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="tr-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 Warehouse Stock Transfer
               </h3>
               <button
                 type="button"
                 onClick={() => setTransferModalOpen(false)}
                 aria-label="Close transfer modal"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <form onSubmit={handleTransferSubmit} className="mt-4 space-y-3">
               {formError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 px-3 py-2 text-xs text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {formError}
                 </div>
               )}
               <div>
-                <label htmlFor="tr-pool" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="tr-pool" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                   Inventory Pool
                 </label>
                 <select
@@ -1354,14 +1360,14 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     const altWh = warehouses.find((w) => w !== nextFirst?.warehouse) || warehouses[0] || '';
                     setTrDestWh(altWh);
                   }}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 >
                   <option value="raw_material">Raw Material</option>
                   <option value="product">Finished Product</option>
                 </select>
               </div>
               <div>
-                <label htmlFor="tr-item" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="tr-item" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                   Item &amp; Current Location
                 </label>
                 <select
@@ -1377,7 +1383,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     const altWh = warehouses.find((w) => w !== found?.warehouse) || warehouses[0] || '';
                     setTrDestWh(altWh);
                   }}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 >
                   {(trItemType === 'raw_material' ? rawMaterials : products).map((it) => (
                     <option key={it.id} value={it.id}>
@@ -1387,28 +1393,28 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </select>
               </div>
               {warehouses.length < 2 && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <div className="rounded-xl border border-amber-200 bg-amber-50/85 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
                   Single main warehouse mode is active ({warehouses[0]}). Transfer requires at least two warehouses; use Stock In / Stock Out to adjust stock here.
                 </div>
               )}
               {selectedTransferSource && (
-                <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                  From Warehouse: <strong className="text-slate-900">{selectedTransferSource.warehouse}</strong> · Available:{' '}
-                  <strong className="font-mono-num text-slate-900">
+                <div className="liquid-glass-subsurface px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
+                  From Warehouse: <strong className="text-slate-900 dark:text-slate-100">{selectedTransferSource.warehouse}</strong> · Available:{' '}
+                  <strong className="font-mono-num text-slate-900 dark:text-slate-100">
                     {selectedTransferSource.currentStock} {selectedTransferSource.unit}
                   </strong>
                 </div>
               )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="tr-dest" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tr-dest" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Destination Warehouse *
                   </label>
                   <select
                     id="tr-dest"
                     value={trDestWh}
                     onChange={(e) => setTrDestWh(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   >
                     {warehouses.map((w) => (
                       <option key={w} value={w}>{w}</option>
@@ -1416,7 +1422,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="tr-qty" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tr-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Transfer Qty *
                   </label>
                   <input
@@ -1425,13 +1431,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     step="0.01"
                     value={trQty}
                     onChange={(e) => setTrQty(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono-num text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 font-mono-num text-xs"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="tr-date" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tr-date" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Transfer Date
                   </label>
                   <input
@@ -1439,11 +1445,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     type="date"
                     value={trDate}
                     onChange={(e) => setTrDate(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="tr-notes" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="tr-notes" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Transfer Note
                   </label>
                   <input
@@ -1452,21 +1458,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     value={trNotes}
                     onChange={(e) => setTrNotes(e.target.value)}
                     placeholder="Vehicle / Challan no."
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setTransferModalOpen(false)}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
+                  className="liquid-drop-primary px-4 py-2 text-xs font-medium text-white"
                 >
                   Execute Transfer
                 </button>
@@ -1477,28 +1483,28 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       )}
 
       {/* Warehouses Manager Modal */}
-      {whModalOpen && onAddWarehouse && (
+      {canWrite && whModalOpen && onAddWarehouse && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-4"
+          className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="wh-modal-title"
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 id="wh-modal-title" className="text-base font-semibold text-slate-900">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[90vh] w-full max-w-md overflow-y-auto p-4 sm:p-6">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="wh-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 Factory &amp; Depot Warehouses
               </h3>
               <button
                 type="button"
                 onClick={() => setWhModalOpen(false)}
                 aria-label="Close warehouse modal"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-3 max-h-40 space-y-1 overflow-y-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800">
+            <div className="liquid-glass-subsurface mt-3 max-h-40 space-y-1 overflow-y-auto p-3 text-xs text-slate-800 dark:text-slate-200">
               {warehouses.map((w) => (
                 <div key={w} className="py-0.5">{w}</div>
               ))}
@@ -1514,7 +1520,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               className="mt-4 space-y-3"
             >
               <div>
-                <label htmlFor="new-wh-name" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="new-wh-name" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                   Add New Warehouse / Depot *
                 </label>
                 <input
@@ -1524,20 +1530,20 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   value={newWhName}
                   onChange={(e) => setNewWhName(e.target.value)}
                   placeholder="e.g., Sylhet Regional Depot"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-3 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setWhModalOpen(false)}
-                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
-                  className="rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800"
+                  className="liquid-drop-primary px-3 py-1.5 text-xs font-medium text-white"
                 >
                   Add Warehouse
                 </button>
@@ -1548,42 +1554,42 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       )}
 
       {/* Add / Edit Expense Modal */}
-      {expModalOpen && (
+      {canWrite && expModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-4"
+          className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="exp-modal-title"
         >
-          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 id="exp-modal-title" className="text-base font-semibold text-slate-900">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[92vh] w-full max-w-md overflow-y-auto p-4 sm:p-6">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="exp-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingExp ? `${t(lang, 'editExpense')} (${editingExp.refNumber})` : t(lang, 'recordExpense')}
               </h3>
               <button
                 type="button"
                 onClick={() => setExpModalOpen(false)}
                 aria-label="Close expense modal"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <form onSubmit={handleExpenseSubmit} className="mt-4 space-y-3">
               {formError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 px-3 py-2 text-xs text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {formError}
                 </div>
               )}
               <div>
-                <label htmlFor="exp-cat" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="exp-cat" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                   Expense Category
                 </label>
                 <select
                   id="exp-cat"
                   value={expCategory}
                   onChange={(e) => setExpCategory(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 >
                   <option>Electricity &amp; Power</option>
                   <option>Labor &amp; Payroll</option>
@@ -1594,7 +1600,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </select>
               </div>
               <div>
-                <label htmlFor="exp-desc" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="exp-desc" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                   Description *
                 </label>
                 <input
@@ -1602,12 +1608,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   type="text"
                   value={expDesc}
                   onChange={(e) => setExpDesc(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="exp-amt" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="exp-amt" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Amount (BDT) *
                   </label>
                   <input
@@ -1616,11 +1622,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     step="0.01"
                     value={expAmount}
                     onChange={(e) => setExpAmount(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono-num text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 font-mono-num text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="exp-date" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="exp-date" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Date
                   </label>
                   <input
@@ -1628,19 +1634,19 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     type="date"
                     value={expDate}
                     onChange={(e) => setExpDate(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
               </div>
               <div>
-                <label htmlFor="exp-method" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="exp-method" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                   Payment Method
                 </label>
                 <select
                   id="exp-method"
                   value={expMethod}
                   onChange={(e) => setExpMethod(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 >
                   <option>Bank Transfer</option>
                   <option>Cheque</option>
@@ -1648,17 +1654,17 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <option>Cash</option>
                 </select>
               </div>
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setExpModalOpen(false)}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
+                  className="liquid-drop-primary px-4 py-2 text-xs font-medium text-white"
                 >
                   {editingExp ? 'Update Expense' : 'Save Expense'}
                 </button>
@@ -1671,16 +1677,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       {/* Decisions API Triage Modal */}
       {triageModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-4"
+          className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="triage-modal-title"
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[90vh] w-full max-w-md overflow-y-auto p-5">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-blue-700" />
-                <h3 id="triage-modal-title" className="text-sm font-semibold text-slate-900">
+                <Sparkles className="h-4 w-4 text-blue-700 dark:text-sky-400" />
+                <h3 id="triage-modal-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   AI Decision Triage · {triageTargetLabel}
                 </h3>
               </div>
@@ -1688,65 +1694,65 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 type="button"
                 onClick={() => setTriageModalOpen(false)}
                 aria-label="Close AI Triage modal"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="mt-4 space-y-3 text-xs">
               {triageLoading && (
-                <div className="rounded border border-slate-200 bg-slate-50 p-4 text-center text-slate-600">
+                <div className="liquid-glass-subsurface p-4 text-center text-slate-600 dark:text-slate-300">
                   Evaluating approval probability, team routing, and operational risk...
                 </div>
               )}
               {triageError && (
-                <div className="rounded border border-red-200 bg-red-50 p-3 text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 p-3 text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {triageError}
                 </div>
               )}
               {triageResult && (
                 <div className="space-y-3">
                   {triageResult.approvalRequired && (
-                    <div className="rounded border border-slate-200 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="liquid-glass-subsurface p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Supervisor Approval Gate
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <span className={`font-semibold ${triageResult.approvalRequired.recommended ? 'text-amber-700' : 'text-emerald-700'}`}>
+                        <span className={`font-semibold ${triageResult.approvalRequired.recommended ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                           {triageResult.approvalRequired.recommended ? 'Review Recommended' : 'Routine / Cleared'}
                         </span>
-                        <span className="font-mono-num text-slate-700">
+                        <span className="font-mono-num text-slate-700 dark:text-slate-200">
                           P(review): {(triageResult.approvalRequired.probability * 100).toFixed(1)}%
                         </span>
                       </div>
                     </div>
                   )}
                   {triageResult.routingPriority && (
-                    <div className="rounded border border-slate-200 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="liquid-glass-subsurface p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Workflow Routing
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <span className="font-semibold text-blue-700">
+                        <span className="font-semibold text-blue-700 dark:text-sky-400">
                           {triageResult.routingPriority.choice.replace(/_/g, ' ')}
                         </span>
-                        <span className="font-mono-num text-slate-700">
+                        <span className="font-mono-num text-slate-700 dark:text-slate-200">
                           Conf: {(triageResult.routingPriority.confidence * 100).toFixed(1)}%
                         </span>
                       </div>
                     </div>
                   )}
                   {triageResult.operationalRisk && (
-                    <div className="rounded border border-slate-200 p-3">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="liquid-glass-subsurface p-3">
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <span>Operational Risk Rubric</span>
-                        <span className="font-mono-num text-slate-900">
+                        <span className="font-mono-num text-slate-900 dark:text-slate-100">
                           {triageResult.operationalRisk.score.toFixed(2)} / {triageResult.operationalRisk.maxScore}
                         </span>
                       </div>
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded bg-slate-100">
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded bg-slate-200/80 dark:bg-slate-700/80">
                         <div
-                          className="h-full bg-blue-700"
+                          className="h-full bg-blue-700 dark:bg-sky-500"
                           style={{ width: `${Math.min(100, Math.round(triageResult.operationalRisk.normalized * 100))}%` }}
                         />
                       </div>
@@ -1754,11 +1760,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   )}
                 </div>
               )}
-              <div className="flex justify-end border-t border-slate-200 pt-3">
+              <div className="flex justify-end border-t border-white/60 pt-3 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setTriageModalOpen(false)}
-                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   Close
                 </button>

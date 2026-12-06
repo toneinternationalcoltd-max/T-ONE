@@ -1,33 +1,204 @@
 import 'dotenv/config';
-import express from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
-import { WebSocketServer, WebSocket } from 'ws';
-import { GoogleGenAI, Modality, type LiveServerMessage } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
+import { DEFAULT_SYSTEM_SETTINGS } from './src/utils/defaultSettings';
+import { INITIAL_COMPANY_A_STATE, INITIAL_COMPANY_B_STATE } from './src/data/multiCompanySeed';
+import type { ERPState, SystemSettings } from './src/types/erp';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
 const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
+const envAdminPasscode = process.env.ADMIN_PASSCODE?.trim() || '';
+const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
-let decisionsAi: GoogleGenAI | null = null;
-let liveAi: GoogleGenAI | null = null;
+const DATA_DIR = path.resolve(__dirname, '.erp-data');
+const STORE_PATH = path.resolve(DATA_DIR, 'erp-store.json');
 
-if (apiKey) {
-  decisionsAi = new GoogleGenAI({
-    apiKey,
-    apiVersion: 'v1beta',
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+interface ServerStore {
+  adminPasswordHash: string | null; // format: salt:hash (scrypt)
+  settings: SystemSettings;
+  companies: Record<'tone-intl' | 'tone-2-intl', ERPState>;
+}
+
+interface ActiveSession {
+  id: string;
+  createdAt: number;
+  expiresAt: number;
+  lastActivityAt: number;
+}
+
+const activeSessions = new Map<string, ActiveSession>();
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  }
+}
+
+function mergeSettings(partial?: Partial<SystemSettings> | null): SystemSettings {
+  if (!partial || typeof partial !== 'object') {
+    return structuredClone(DEFAULT_SYSTEM_SETTINGS);
+  }
+  return {
+    general: { ...DEFAULT_SYSTEM_SETTINGS.general, ...(partial.general || {}) },
+    appearance: { ...DEFAULT_SYSTEM_SETTINGS.appearance, ...(partial.appearance || {}) },
+    navigation: {
+      ...DEFAULT_SYSTEM_SETTINGS.navigation,
+      ...(partial.navigation || {}),
+      visibleModules: {
+        ...DEFAULT_SYSTEM_SETTINGS.navigation.visibleModules,
+        ...(partial.navigation?.visibleModules || {}),
       },
     },
-  });
+    dashboard: { ...DEFAULT_SYSTEM_SETTINGS.dashboard, ...(partial.dashboard || {}) },
+    dataDisplay: { ...DEFAULT_SYSTEM_SETTINGS.dataDisplay, ...(partial.dataDisplay || {}) },
+    notifications: { ...DEFAULT_SYSTEM_SETTINGS.notifications, ...(partial.notifications || {}) },
+    permissions: { ...DEFAULT_SYSTEM_SETTINGS.permissions, ...(partial.permissions || {}) },
+  };
+}
 
-  liveAi = new GoogleGenAI({
+function loadStore(): ServerStore {
+  ensureDataDir();
+  if (fs.existsSync(STORE_PATH)) {
+    try {
+      const raw = fs.readFileSync(STORE_PATH, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<ServerStore>;
+      return {
+        adminPasswordHash: typeof parsed.adminPasswordHash === 'string' ? parsed.adminPasswordHash : null,
+        settings: mergeSettings(parsed.settings),
+        companies: {
+          'tone-intl': parsed.companies?.['tone-intl'] || structuredClone(INITIAL_COMPANY_A_STATE),
+          'tone-2-intl': parsed.companies?.['tone-2-intl'] || structuredClone(INITIAL_COMPANY_B_STATE),
+        },
+      };
+    } catch {
+      // fall through to defaults if corrupted
+    }
+  }
+  const initial: ServerStore = {
+    adminPasswordHash: null,
+    settings: structuredClone(DEFAULT_SYSTEM_SETTINGS),
+    companies: {
+      'tone-intl': structuredClone(INITIAL_COMPANY_A_STATE),
+      'tone-2-intl': structuredClone(INITIAL_COMPANY_B_STATE),
+    },
+  };
+  saveStore(initial);
+  return initial;
+}
+
+function saveStore(store: ServerStore): void {
+  ensureDataDir();
+  if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid store path');
+  }
+  fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), { mode: 0o600 });
+}
+
+let serverStore: ServerStore = loadStore();
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPasswordHash(password: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, hashHex] = parts;
+  const expectedBuf = Buffer.from(hashHex, 'hex');
+  const actualBuf = crypto.scryptSync(password, salt, 64);
+  if (expectedBuf.length !== actualBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+}
+
+function timingSafeCompareStrings(a: string, b: string): boolean {
+  const bufA = crypto.createHash('sha256').update(a).digest();
+  const bufB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifyAdminPasscode(password: string): boolean {
+  if (!password) return false;
+  if (envAdminPasscode) {
+    return timingSafeCompareStrings(password, envAdminPasscode);
+  }
+  if (serverStore.adminPasswordHash) {
+    return verifyPasswordHash(password, serverStore.adminPasswordHash);
+  }
+  return false;
+}
+
+function signSessionToken(sessionId: string): string {
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(sessionId).digest('hex');
+  return `${sessionId}.${sig}`;
+}
+
+function verifyBearerToken(authHeader?: string): ActiveSession | null {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const sessionId = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(sessionId).digest('hex');
+  if (!timingSafeCompareStrings(sig, expectedSig)) return null;
+
+  const session = activeSessions.get(sessionId);
+  if (!session) return null;
+  const now = Date.now();
+  if (now > session.expiresAt) {
+    activeSessions.delete(sessionId);
+    return null;
+  }
+  const timeoutMs = Math.max(5, serverStore.settings.permissions.adminSessionTimeoutMinutes || 30) * 60 * 1000;
+  session.lastActivityAt = now;
+  session.expiresAt = now + timeoutMs;
+  return session;
+}
+
+function createAdminSession(): { token: string; expiresAt: number } {
+  const sessionId = crypto.randomUUID();
+  const now = Date.now();
+  const timeoutMs = Math.max(5, serverStore.settings.permissions.adminSessionTimeoutMinutes || 30) * 60 * 1000;
+  const session: ActiveSession = {
+    id: sessionId,
+    createdAt: now,
+    lastActivityAt: now,
+    expiresAt: now + timeoutMs,
+  };
+  activeSessions.set(sessionId, session);
+  return { token: signSessionToken(sessionId), expiresAt: session.expiresAt };
+}
+
+interface AuthedRequest extends Request {
+  adminSession?: ActiveSession;
+}
+
+function requireAdminAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const session = verifyBearerToken(req.headers.authorization);
+  if (!session) {
+    res.status(401).json({
+      error: 'Admin authentication required. View Mode is strictly read-only.',
+    });
+    return;
+  }
+  req.adminSession = session;
+  next();
+}
+
+let decisionsAi: GoogleGenAI | null = null;
+if (apiKey) {
+  decisionsAi = new GoogleGenAI({
     apiKey,
     apiVersion: 'v1beta',
     httpOptions: {
@@ -39,11 +210,194 @@ if (apiKey) {
 }
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, aiConfigured: Boolean(apiKey) });
+});
+
+// Auth & Session Status (never exposes secrets or hashes)
+app.get('/api/auth/status', (req, res) => {
+  const needsSetup = !envAdminPasscode && !serverStore.adminPasswordHash;
+  const managedByEnv = Boolean(envAdminPasscode);
+  const session = verifyBearerToken(req.headers.authorization);
+  res.json({
+    needsSetup,
+    managedByEnv,
+    role: session ? 'Admin' : 'Viewer',
+    expiresAt: session?.expiresAt ?? null,
+    timeoutMinutes: serverStore.settings.permissions.adminSessionTimeoutMinutes,
+  });
+});
+
+// First-run Admin Password Setup (locks permanently once claimed or if ADMIN_PASSCODE is configured)
+app.post('/api/auth/setup', (req, res) => {
+  if (envAdminPasscode || serverStore.adminPasswordHash) {
+    res.status(409).json({
+      error: 'Admin password is already configured. Use Admin Login instead.',
+    });
+    return;
+  }
+  const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+  if (password.length < 6 || password.length > 128) {
+    res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
+    return;
+  }
+
+  serverStore.adminPasswordHash = hashPassword(password);
+  saveStore(serverStore);
+  const session = createAdminSession();
+  res.json({
+    role: 'Admin',
+    token: session.token,
+    expiresAt: session.expiresAt,
+  });
+});
+
+// Admin Login
+app.post('/api/auth/login', (req, res) => {
+  const needsSetup = !envAdminPasscode && !serverStore.adminPasswordHash;
+  if (needsSetup) {
+    res.status(409).json({
+      error: 'Admin password has not been claimed yet. Complete first-run setup.',
+      needsSetup: true,
+    });
+    return;
+  }
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!verifyAdminPasscode(password)) {
+    res.status(401).json({ error: 'Incorrect administrator password.' });
+    return;
+  }
+  const session = createAdminSession();
+  res.json({
+    role: 'Admin',
+    token: session.token,
+    expiresAt: session.expiresAt,
+  });
+});
+
+// Admin Logout -> Return to View Mode
+app.post('/api/auth/logout', (req, res) => {
+  const session = verifyBearerToken(req.headers.authorization);
+  if (session) {
+    activeSessions.delete(session.id);
+  }
+  res.json({ role: 'Viewer', ok: true });
+});
+
+// Change Admin Password (Admin Mode required)
+app.post('/api/auth/change-password', requireAdminAuth, (req, res) => {
+  if (envAdminPasscode) {
+    res.status(400).json({
+      error: 'Admin password is managed by environment secret ADMIN_PASSCODE.',
+    });
+    return;
+  }
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+
+  if (!verifyAdminPasscode(currentPassword)) {
+    res.status(401).json({ error: 'Current administrator password is incorrect.' });
+    return;
+  }
+  if (newPassword.length < 6 || newPassword.length > 128) {
+    res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
+    return;
+  }
+
+  serverStore.adminPasswordHash = hashPassword(newPassword);
+  saveStore(serverStore);
+  res.json({ ok: true });
+});
+
+// Public read of UI/System settings (so View Mode renders the Admin's saved customization)
+app.get('/api/settings', (_req, res) => {
+  res.json({ settings: serverStore.settings });
+});
+
+// Admin-only update of System Settings
+app.put('/api/settings', requireAdminAuth, (req, res) => {
+  const incoming = req.body?.settings as Partial<SystemSettings> | undefined;
+  if (!incoming || typeof incoming !== 'object') {
+    res.status(400).json({ error: 'Valid settings payload is required.' });
+    return;
+  }
+  serverStore.settings = mergeSettings(incoming);
+  saveStore(serverStore);
+  res.json({ settings: serverStore.settings });
+});
+
+// Admin-only reset of System Settings
+app.post('/api/settings/reset', requireAdminAuth, (_req, res) => {
+  serverStore.settings = structuredClone(DEFAULT_SYSTEM_SETTINGS);
+  saveStore(serverStore);
+  res.json({ settings: serverStore.settings });
+});
+
+// Company State Read (accessible in View Mode & Admin Mode)
+app.get('/api/erp/company/:companyId/state', (req, res) => {
+  const companyId = req.params.companyId;
+  if (companyId !== 'tone-intl' && companyId !== 'tone-2-intl') {
+    res.status(404).json({ error: 'Unknown company identifier.' });
+    return;
+  }
+  res.json({ state: serverStore.companies[companyId] });
+});
+
+// Company State Mutation (strictly Admin Mode only)
+app.put('/api/erp/company/:companyId/state', requireAdminAuth, (req, res) => {
+  const companyId = req.params.companyId;
+  if (companyId !== 'tone-intl' && companyId !== 'tone-2-intl') {
+    res.status(404).json({ error: 'Unknown company identifier.' });
+    return;
+  }
+  const nextState = req.body?.state as ERPState | undefined;
+  if (!nextState || typeof nextState !== 'object' || !Array.isArray(nextState.rawMaterials)) {
+    res.status(400).json({ error: 'Valid ERP state payload is required.' });
+    return;
+  }
+  serverStore.companies[companyId] = {
+    ...nextState,
+    companyId,
+  };
+  saveStore(serverStore);
+  res.json({ ok: true });
+});
+
+// Full Multi-Company + Settings Backup Export / Restore (Admin Mode only)
+app.get('/api/erp/backup', requireAdminAuth, (_req, res) => {
+  res.json({
+    exportedAt: new Date().toISOString(),
+    settings: serverStore.settings,
+    companies: serverStore.companies,
+  });
+});
+
+app.post('/api/erp/backup/restore', requireAdminAuth, (req, res) => {
+  const body = req.body as {
+    settings?: Partial<SystemSettings>;
+    companies?: Partial<Record<'tone-intl' | 'tone-2-intl', ERPState>>;
+  };
+  if (!body || typeof body !== 'object') {
+    res.status(400).json({ error: 'Invalid backup payload.' });
+    return;
+  }
+  if (body.settings) {
+    serverStore.settings = mergeSettings(body.settings);
+  }
+  if (body.companies?.['tone-intl']) {
+    serverStore.companies['tone-intl'] = { ...body.companies['tone-intl'], companyId: 'tone-intl' };
+  }
+  if (body.companies?.['tone-2-intl']) {
+    serverStore.companies['tone-2-intl'] = { ...body.companies['tone-2-intl'], companyId: 'tone-2-intl' };
+  }
+  saveStore(serverStore);
+  res.json({
+    settings: serverStore.settings,
+    companies: serverStore.companies,
+  });
 });
 
 // Calibrated ERP Triage & Risk Decision Endpoint (gemini-decision-1)
@@ -159,127 +513,6 @@ app.post('/api/erp/decision', async (req, res) => {
 
 async function startServer() {
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
-
-  server.on('upgrade', (request, socket, head) => {
-    const host = request.headers.host || 'localhost';
-    const url = new URL(request.url || '/', `http://${host}`);
-    if (url.pathname === '/api/live-translate') {
-      wss.handleUpgrade(request, socket, head, (ws) => {
-        wss.emit('connection', ws, request);
-      });
-    }
-  });
-
-  wss.on('connection', (clientWs: WebSocket, request) => {
-    const host = request.headers.host || 'localhost';
-    const url = new URL(request.url || '/', `http://${host}`);
-    const rawTarget = url.searchParams.get('targetLang') || 'bn';
-    const targetLanguageCode = /^[a-z]{2}(-[A-Z]{2})?$/.test(rawTarget) ? rawTarget : 'bn';
-
-    if (!apiKey || !liveAi) {
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(
-          JSON.stringify({
-            error: 'GEMINI_API_KEY is not configured on the server.',
-          })
-        );
-      }
-      clientWs.close(1011, 'GEMINI_API_KEY not configured');
-      return;
-    }
-
-    let closed = false;
-    const sessionPromise = liveAi.live
-      .connect({
-        model: 'gemini-4-live-translate',
-        config: {
-          responseModalities: [Modality.AUDIO],
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          translationConfig: {
-            targetLanguageCode,
-            echoTargetLanguage: false,
-          },
-        },
-        callbacks: {
-          onopen: () => {
-            if (clientWs.readyState === WebSocket.OPEN) {
-              clientWs.send(JSON.stringify({ ready: true, targetLanguageCode }));
-            }
-          },
-          onmessage: (message: LiveServerMessage) => {
-            if (closed || clientWs.readyState !== WebSocket.OPEN) return;
-            const content = message.serverContent;
-            if (content?.inputTranscription?.text) {
-              clientWs.send(
-                JSON.stringify({ inputTranscript: content.inputTranscription.text })
-              );
-            }
-            if (content?.outputTranscription?.text) {
-              clientWs.send(
-                JSON.stringify({ outputTranscript: content.outputTranscription.text })
-              );
-            }
-            for (const part of content?.modelTurn?.parts ?? []) {
-              if (part.inlineData?.data) {
-                clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
-              }
-            }
-            if (content?.interrupted) {
-              clientWs.send(JSON.stringify({ interrupted: true }));
-            }
-          },
-          onerror: (err: unknown) => {
-            if (clientWs.readyState === WebSocket.OPEN) {
-              const msg = err instanceof Error ? err.message : 'Live translation session error.';
-              clientWs.send(JSON.stringify({ error: msg }));
-            }
-          },
-          onclose: () => {
-            if (!closed && clientWs.readyState === WebSocket.OPEN) {
-              clientWs.close();
-            }
-          },
-        },
-      })
-      .catch((err: unknown) => {
-        if (clientWs.readyState === WebSocket.OPEN) {
-          const msg = err instanceof Error ? err.message : 'Failed to connect Gemini Live Translate.';
-          clientWs.send(JSON.stringify({ error: msg }));
-          clientWs.close(1011, 'Live connection failed');
-        }
-        return null;
-      });
-
-    clientWs.on('message', (data) => {
-      try {
-        const parsed = JSON.parse(data.toString()) as { audio?: string };
-        if (typeof parsed.audio === 'string' && parsed.audio.length > 0) {
-          void sessionPromise.then((session) => {
-            if (session && !closed) {
-              session.sendRealtimeInput({
-                audio: { data: parsed.audio!, mimeType: 'audio/pcm;rate=16000' },
-              });
-            }
-          });
-        }
-      } catch {
-        // ignore malformed frames
-      }
-    });
-
-    clientWs.on('close', () => {
-      closed = true;
-      void sessionPromise.then((session) => {
-        try {
-          session?.close();
-        } catch {
-          // ignore close errors
-        }
-      });
-    });
-  });
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -296,7 +529,7 @@ async function startServer() {
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Inventory & Manufacturing ERP server listening on port ${PORT}`);
+    console.log(`T-ONE International Multi-Company ERP server listening on port ${PORT}`);
   });
 }
 

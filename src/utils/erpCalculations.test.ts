@@ -437,3 +437,26 @@ test('applyRenameWarehouse and applyRemoveWarehouse keep references consistent a
   const cannotRemoveLast = applyRemoveWarehouse(renamed.nextState, 'Barpa Central Depot');
   assert.ok(cannotRemoveLast.error?.includes('At least one'));
 });
+
+import { canPerformRoleAction } from './erpCalculations';
+
+test('strict two-mode role access blocks Viewer writes and allows Admin actions', () => {
+  const actions = [
+    'edit_inventory',
+    'approve_bom',
+    'manage_production',
+    'manage_finance',
+    'delete_records',
+  ] as const;
+
+  for (const act of actions) {
+    assert.equal(canPerformRoleAction('Viewer', act), false);
+    assert.equal(canPerformRoleAction('Admin', act), true);
+  }
+});
+
+test('formatBDT respects configurable decimal places', () => {
+  assert.equal(formatBDT(12500.75, 0), '৳ 12,501');
+  assert.equal(formatBDT(12500.75, 2), '৳ 12,500.75');
+});
+

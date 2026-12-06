@@ -106,6 +106,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
   }, [products, search, categoryFilter]);
 
   const openCreateModal = () => {
+    if (!canEdit) return;
     const defCat = categoryNames[0] || 'PVC Wall Panels';
     const defSub = (categories[defCat] && categories[defCat][0]) || '';
     setEditing(null);
@@ -133,6 +134,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
   };
 
   const openEditModal = (p: Product) => {
+    if (!canEdit) return;
     setEditing(p);
     setFormError('');
     setCode(p.code);
@@ -246,7 +248,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t(lang, 'searchPlaceholder')}
               aria-label="Search products"
-              className="liquid-input w-full py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400"
+              className="liquid-input w-full py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 dark:text-slate-100"
             />
           </div>
 
@@ -254,7 +256,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             aria-label="Filter products by category"
-            className="liquid-input px-2.5 py-1.5 text-xs text-slate-700"
+            className="liquid-input px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200"
           >
             <option value="ALL">All Categories</option>
             {categoryNames.map((c) => (
@@ -283,15 +285,16 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={!canEdit}
-            onClick={() => setCatModalOpen(true)}
-            className="liquid-drop-glass inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
-          >
-            <FolderPlus className="h-3.5 w-3.5 text-sky-600" />
-            Categories
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setCatModalOpen(true)}
+              className="liquid-drop-glass inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
+            >
+              <FolderPlus className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              Categories
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -316,7 +319,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
             }
             className="liquid-drop-glass inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
             XLSX
           </button>
           <button
@@ -341,18 +344,19 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
             }
             className="liquid-drop-glass inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
           >
-            <FileText className="h-3.5 w-3.5 text-slate-700" />
+            <FileText className="h-3.5 w-3.5 text-slate-700 dark:text-slate-200" />
             PDF
           </button>
-          <button
-            type="button"
-            disabled={!canEdit}
-            onClick={openCreateModal}
-            className="liquid-drop-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t(lang, 'addProduct')}
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="liquid-drop-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t(lang, 'addProduct')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -361,7 +365,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
         <div className="liquid-table-wrap overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="liquid-thead text-slate-600">
+              <thead className="liquid-thead text-slate-600 dark:text-slate-300">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Code / SKU</th>
                   <th className="px-4 py-3 font-semibold">Product</th>
@@ -371,19 +375,19 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   <th className="px-4 py-3 text-right font-semibold">Prod. Cost</th>
                   <th className="px-4 py-3 text-right font-semibold">Selling Price</th>
                   <th className="px-4 py-3 font-semibold">{t(lang, 'status')}</th>
-                  <th className="px-4 py-3 text-right font-semibold">{t(lang, 'actions')}</th>
+                  {canEdit && <th className="px-4 py-3 text-right font-semibold">{t(lang, 'actions')}</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-sky-900/10">
+              <tbody className="divide-y divide-sky-900/10 dark:divide-slate-700/60">
                 {filtered.map((p) => (
-                  <tr key={p.id} className="transition-colors hover:bg-white/60">
+                  <tr key={p.id} className="transition-colors hover:bg-white/60 dark:hover:bg-slate-800/45">
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="font-mono-num font-semibold text-slate-900">{p.code}</div>
-                      <div className="font-mono-num text-[11px] text-slate-500">{p.sku}</div>
+                      <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">{p.code}</div>
+                      <div className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">{p.sku}</div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/80 bg-white/75 shadow-sm">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/80 bg-white/75 shadow-sm dark:border-slate-700 dark:bg-slate-800/70">
                           {p.imageUrl ? (
                             <img src={p.imageUrl} alt={p.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                           ) : (
@@ -391,51 +395,53 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                           )}
                         </div>
                         <div>
-                          <div className="font-semibold text-slate-900">{p.name}</div>
-                          <div className="font-mono-num text-[11px] text-slate-500">Barcode: {p.barcode}</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{p.name}</div>
+                          <div className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">Barcode: {p.barcode}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {p.category} · <span className="text-slate-500">{p.subcategory}</span>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                      {p.category} · <span className="text-slate-500 dark:text-slate-400">{p.subcategory}</span>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                       {[p.size, p.color, p.model].filter(Boolean).join(' · ') || '-'}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {formatNumber(p.currentStock, 0)} {p.unit}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono-num text-slate-700 dark:text-slate-200 whitespace-nowrap">
                       {formatBDT(p.productionCost)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {formatBDT(p.sellingPrice)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <ProductStatusText status={p.status} />
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => openEditModal(p)}
-                          aria-label={`Edit ${p.name}`}
-                          className="liquid-drop-icon p-1.5 text-slate-600 hover:text-sky-700"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!canDelete}
-                          onClick={() => setDeleteTarget(p)}
-                          aria-label={`Delete ${p.name}`}
-                          className="liquid-drop-icon p-1.5 text-slate-600 hover:text-rose-700"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                    {canEdit && (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(p)}
+                            aria-label={`Edit ${p.name}`}
+                            className="liquid-drop-icon p-1.5 text-slate-600 hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-400"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(p)}
+                              aria-label={`Delete ${p.name}`}
+                              className="liquid-drop-icon p-1.5 text-slate-600 hover:text-rose-700 dark:text-slate-300 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -446,7 +452,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {filtered.map((p) => (
             <div key={p.id} className="liquid-glass-card liquid-glass-card-hover flex flex-col overflow-hidden">
-              <div className="aspect-[4/3] w-full bg-white/50">
+              <div className="aspect-[4/3] w-full bg-white/50 dark:bg-slate-800/60">
                 {p.imageUrl ? (
                   <img src={p.imageUrl} alt={p.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                 ) : (
@@ -456,47 +462,49 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 )}
               </div>
               <div className="flex flex-1 flex-col p-4">
-                <div className="text-[11px] font-medium text-slate-500">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {p.code} · {p.category} · {p.subcategory}
                 </div>
-                <h4 className="mt-1 text-sm font-semibold text-slate-900">{p.name}</h4>
-                <p className="mt-1 line-clamp-2 text-xs text-slate-500">{p.description}</p>
+                <h4 className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{p.name}</h4>
+                <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">{p.description}</p>
                 <div className="liquid-glass-subsurface mt-2.5 flex items-center justify-between gap-2 px-2.5 py-1.5">
                   <BarcodeGraphic code={p.barcode} />
-                  <span className="font-mono-num text-[11px] text-slate-600">{p.barcode}</span>
+                  <span className="font-mono-num text-[11px] text-slate-600 dark:text-slate-300">{p.barcode}</span>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/60 pt-3 text-xs">
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/60 pt-3 text-xs dark:border-slate-700/70">
                   <div>
-                    <div className="text-slate-500">Selling Price</div>
-                    <div className="font-mono-num font-semibold text-slate-900">{formatBDT(p.sellingPrice)}</div>
+                    <div className="text-slate-500 dark:text-slate-400">Selling Price</div>
+                    <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">{formatBDT(p.sellingPrice)}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-slate-500">In Stock</div>
-                    <div className="font-mono-num font-semibold text-slate-900">{p.currentStock} {p.unit}</div>
+                    <div className="text-slate-500 dark:text-slate-400">In Stock</div>
+                    <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">{p.currentStock} {p.unit}</div>
                   </div>
                 </div>
-                <div className="mt-3 flex items-center justify-between border-t border-white/60 pt-2.5 text-xs">
+                <div className="mt-3 flex items-center justify-between border-t border-white/60 pt-2.5 text-xs dark:border-slate-700/70">
                   <ProductStatusText status={p.status} />
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={!canEdit}
-                      onClick={() => openEditModal(p)}
-                      aria-label={`Edit ${p.name}`}
-                      className="liquid-drop-icon p-1.5 text-slate-600 hover:text-sky-700"
-                    >
-                      <Edit2 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!canDelete}
-                      onClick={() => setDeleteTarget(p)}
-                      aria-label={`Delete ${p.name}`}
-                      className="liquid-drop-icon p-1.5 text-slate-600 hover:text-rose-700"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {canEdit && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(p)}
+                        aria-label={`Edit ${p.name}`}
+                        className="liquid-drop-icon p-1.5 text-slate-600 hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-400"
+                      >
+                        <Edit2 className="h-3.5 w-3.5" />
+                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(p)}
+                          aria-label={`Delete ${p.name}`}
+                          className="liquid-drop-icon p-1.5 text-slate-600 hover:text-rose-700 dark:text-slate-300 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -505,18 +513,18 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
       )}
 
       {/* Add / Edit Product Modal */}
-      {modalOpen && (
+      {canEdit && modalOpen && (
         <div className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="prd-modal-title">
           <div className="liquid-glass-modal liquid-modal-enter max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6">
-            <div className="flex items-center justify-between border-b border-white/60 pb-3">
-              <h3 id="prd-modal-title" className="text-base font-semibold text-slate-900">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="prd-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editing ? `Edit Product (${editing.code})` : t(lang, 'addProduct')}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close product modal"
-                className="liquid-drop-icon p-1.5 text-slate-500"
+                className="liquid-drop-icon p-1.5 text-slate-500 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -524,14 +532,14 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               {formError && (
-                <div className="rounded-xl border border-red-200 bg-red-50/85 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 px-3 py-2 text-xs text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {formError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="prd-name" className="block text-xs font-medium text-slate-700">Product Name *</label>
+                  <label htmlFor="prd-name" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Product Name *</label>
                   <input
                     id="prd-name"
                     type="text"
@@ -542,7 +550,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="prd-code" className="block text-xs font-medium text-slate-700">Product Code (Customizable)</label>
+                  <label htmlFor="prd-code" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Product Code (Customizable)</label>
                   <input
                     id="prd-code"
                     type="text"
@@ -553,7 +561,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="prd-unit" className="block text-xs font-medium text-slate-700">Unit</label>
+                  <label htmlFor="prd-unit" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Unit</label>
                   <input
                     id="prd-unit"
                     type="text"
@@ -564,7 +572,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-cat" className="block text-xs font-medium text-slate-700">Category</label>
+                  <label htmlFor="prd-cat" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Category</label>
                   <select
                     id="prd-cat"
                     value={category}
@@ -582,7 +590,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-subcat" className="block text-xs font-medium text-slate-700">Subcategory</label>
+                  <label htmlFor="prd-subcat" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Subcategory</label>
                   <select
                     id="prd-subcat"
                     value={subcategory}
@@ -596,7 +604,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-size" className="block text-xs font-medium text-slate-700">Size / Dimensions</label>
+                  <label htmlFor="prd-size" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Size / Dimensions</label>
                   <input
                     id="prd-size"
                     type="text"
@@ -607,7 +615,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="prd-color" className="block text-xs font-medium text-slate-700">Color / Finish</label>
+                  <label htmlFor="prd-color" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Color / Finish</label>
                   <input
                     id="prd-color"
                     type="text"
@@ -619,7 +627,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-model" className="block text-xs font-medium text-slate-700">Model</label>
+                  <label htmlFor="prd-model" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Model</label>
                   <input
                     id="prd-model"
                     type="text"
@@ -629,7 +637,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="prd-sku" className="block text-xs font-medium text-slate-700">SKU</label>
+                  <label htmlFor="prd-sku" className="block text-xs font-medium text-slate-700 dark:text-slate-200">SKU</label>
                   <input
                     id="prd-sku"
                     type="text"
@@ -640,7 +648,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-barcode" className="block text-xs font-medium text-slate-700">Barcode</label>
+                  <label htmlFor="prd-barcode" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Barcode</label>
                   <div className="mt-1 flex items-center gap-2">
                     <input
                       id="prd-barcode"
@@ -649,13 +657,13 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                       onChange={(e) => setBarcode(e.target.value)}
                       className="liquid-input w-full px-3 py-2 font-mono-num text-xs"
                     />
-                    <div className="shrink-0 rounded-xl border border-white/85 bg-white/85 px-2 py-1.5">
+                    <div className="shrink-0 rounded-xl border border-white/85 bg-white/85 px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100">
                       <BarcodeGraphic code={barcode || '8941200000001'} />
                     </div>
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="prd-warehouse" className="block text-xs font-medium text-slate-700">Warehouse</label>
+                  <label htmlFor="prd-warehouse" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Warehouse</label>
                   <select
                     id="prd-warehouse"
                     value={warehouse}
@@ -669,7 +677,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-cost" className="block text-xs font-medium text-slate-700">Production Cost (BDT) *</label>
+                  <label htmlFor="prd-cost" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Production Cost (BDT) *</label>
                   <input
                     id="prd-cost"
                     type="number"
@@ -680,7 +688,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="prd-price" className="block text-xs font-medium text-slate-700">Selling Price (BDT) *</label>
+                  <label htmlFor="prd-price" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Selling Price (BDT) *</label>
                   <input
                     id="prd-price"
                     type="number"
@@ -692,7 +700,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-open-stock" className="block text-xs font-medium text-slate-700">Opening Stock</label>
+                  <label htmlFor="prd-open-stock" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Opening Stock</label>
                   <input
                     id="prd-open-stock"
                     type="number"
@@ -703,7 +711,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="prd-stock" className="block text-xs font-medium text-slate-700">Current Stock *</label>
+                  <label htmlFor="prd-stock" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Current Stock *</label>
                   <input
                     id="prd-stock"
                     type="number"
@@ -715,7 +723,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="prd-min-stock" className="block text-xs font-medium text-slate-700">Min Stock Level</label>
+                  <label htmlFor="prd-min-stock" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Min Stock Level</label>
                   <input
                     id="prd-min-stock"
                     type="number"
@@ -726,7 +734,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="prd-status" className="block text-xs font-medium text-slate-700">Product Status</label>
+                  <label htmlFor="prd-status" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Product Status</label>
                   <select
                     id="prd-status"
                     value={statusOverride}
@@ -740,7 +748,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
               </div>
 
               <div>
-                <label htmlFor="prd-desc" className="block text-xs font-medium text-slate-700">Product Description</label>
+                <label htmlFor="prd-desc" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Product Description</label>
                 <textarea
                   id="prd-desc"
                   rows={2}
@@ -751,9 +759,9 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
               </div>
 
               <div>
-                <label htmlFor="prd-image-url" className="block text-xs font-medium text-slate-700">Product Image (URL or Upload)</label>
+                <label htmlFor="prd-image-url" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Product Image (URL or Upload)</label>
                 <div className="mt-1 flex flex-wrap items-center gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/80 bg-white/75">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/80 bg-white/75 dark:border-slate-700 dark:bg-slate-800/75">
                     {imageUrl ? (
                       <img src={imageUrl} alt="Product preview" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                     ) : (
@@ -788,7 +796,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-white/60 pt-4">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -809,16 +817,16 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
       )}
 
       {/* Category & Subcategory Manager Modal */}
-      {catModalOpen && (
+      {canEdit && catModalOpen && (
         <div className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">
           <div className="liquid-glass-modal liquid-modal-enter max-h-[90vh] w-full max-w-lg overflow-y-auto p-6">
-            <div className="flex items-center justify-between border-b border-white/60 pb-3">
-              <h3 id="cat-modal-title" className="text-base font-semibold text-slate-900">Product Categories &amp; Subcategories</h3>
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="cat-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">Product Categories &amp; Subcategories</h3>
               <button
                 type="button"
                 onClick={() => setCatModalOpen(false)}
                 aria-label="Close category modal"
-                className="liquid-drop-icon p-1.5 text-slate-500"
+                className="liquid-drop-icon p-1.5 text-slate-500 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -826,29 +834,29 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
 
             <div className="liquid-glass-subsurface mt-4 max-h-48 space-y-2 overflow-y-auto p-3 text-xs">
               {Object.entries(categories).map(([cat, subs]) => (
-                <div key={cat} className="border-b border-white/60 pb-2 last:border-b-0 last:pb-0">
-                  <div className="flex items-center justify-between font-semibold text-slate-800">
+                <div key={cat} className="border-b border-white/60 pb-2 last:border-b-0 last:pb-0 dark:border-slate-700/70">
+                  <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-100">
                     <span>{cat}</span>
                     {onDeleteCategory && (
                       <button
                         type="button"
                         onClick={() => onDeleteCategory(cat)}
-                        className="text-[11px] font-medium text-rose-600 hover:underline"
+                        className="text-[11px] font-medium text-rose-600 hover:underline dark:text-rose-400"
                       >
                         Remove Category
                       </button>
                     )}
                   </div>
-                  <div className="mt-1 flex flex-wrap gap-2 text-slate-600">
+                  <div className="mt-1 flex flex-wrap gap-2 text-slate-600 dark:text-slate-300">
                     {subs.map((sub) => (
-                      <span key={sub} className="inline-flex items-center gap-1 rounded-lg border border-white/80 bg-white/80 px-2 py-0.5 text-[11px]">
+                      <span key={sub} className="inline-flex items-center gap-1 rounded-lg border border-white/80 bg-white/80 px-2 py-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
                         {sub}
                         {onDeleteCategory && subs.length > 1 && (
                           <button
                             type="button"
                             onClick={() => onDeleteCategory(cat, sub)}
                             aria-label={`Remove ${sub}`}
-                            className="text-slate-400 hover:text-rose-600"
+                            className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -860,9 +868,9 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
               ))}
             </div>
 
-            <form onSubmit={handleCreateCategory} className="mt-4 space-y-3 border-t border-white/60 pt-4">
+            <form onSubmit={handleCreateCategory} className="mt-4 space-y-3 border-t border-white/60 pt-4 dark:border-slate-700/70">
               <div>
-                <label htmlFor="new-cat" className="block text-xs font-medium text-slate-700">Category Name (Existing or New)</label>
+                <label htmlFor="new-cat" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Category Name (Existing or New)</label>
                 <input
                   id="new-cat"
                   type="text"
@@ -874,7 +882,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor="new-subcat" className="block text-xs font-medium text-slate-700">Subcategory Name</label>
+                <label htmlFor="new-subcat" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Subcategory Name</label>
                 <input
                   id="new-subcat"
                   type="text"
@@ -924,26 +932,26 @@ export const ProductManager: React.FC<ProductManagerProps> = ({
 const ProductStatusText: React.FC<{ status: ProductStatus }> = ({ status }) => {
   if (status === 'Active') {
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="h-3.5 w-3.5" /> Active
       </span>
     );
   }
   if (status === 'Low Stock') {
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+      <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
         <AlertTriangle className="h-3.5 w-3.5" /> Low Stock
       </span>
     );
   }
   if (status === 'Out of Stock') {
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-red-700">
+      <span className="inline-flex items-center gap-1 font-medium text-red-700 dark:text-rose-400">
         <AlertTriangle className="h-3.5 w-3.5" /> Out of Stock
       </span>
     );
   }
-  return <span className="font-medium text-slate-500">Discontinued</span>;
+  return <span className="font-medium text-slate-500 dark:text-slate-400">Discontinued</span>;
 };
 
 const BarcodeGraphic: React.FC<{ code: string }> = ({ code }) => {
@@ -957,9 +965,9 @@ const BarcodeGraphic: React.FC<{ code: string }> = ({ code }) => {
     x += w + 1.5;
   });
   return (
-    <svg width={Math.max(48, Math.ceil(x))} height={18} viewBox={`0 0 ${Math.max(48, Math.ceil(x))} 18`} aria-hidden="true">
+    <svg width={Math.max(48, Math.ceil(x))} height={18} viewBox={`0 0 ${Math.max(48, Math.ceil(x))} 18`} className="text-slate-900 dark:text-slate-100" aria-hidden="true">
       {rects.map((r, i) => (
-        <rect key={i} x={r.x} y={1} width={r.w} height={16} fill="#0f172a" />
+        <rect key={i} x={r.x} y={1} width={r.w} height={16} fill="currentColor" />
       ))}
     </svg>
   );

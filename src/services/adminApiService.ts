@@ -1,0 +1,149 @@
+import type { ERPState, SystemSettings, UserRole } from '../types/erp';
+
+export interface AuthStatusResponse {
+  needsSetup: boolean;
+  managedByEnv: boolean;
+  role: UserRole;
+  expiresAt: number | null;
+  timeoutMinutes: number;
+}
+
+export interface AuthLoginResponse {
+  role: 'Admin';
+  token: string;
+  expiresAt: number;
+}
+
+async function parseJson<T>(res: Response): Promise<T> {
+  const data = (await res.json()) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Server request failed (${res.status}).`);
+  }
+  return data;
+}
+
+export async function fetchAuthStatus(token: string | null): Promise<AuthStatusResponse> {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch('/api/auth/status', { headers });
+  return parseJson<AuthStatusResponse>(res);
+}
+
+export async function setupAdminPassword(password: string): Promise<AuthLoginResponse> {
+  const res = await fetch('/api/auth/setup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  return parseJson<AuthLoginResponse>(res);
+}
+
+export async function loginAdmin(password: string): Promise<AuthLoginResponse> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  return parseJson<AuthLoginResponse>(res);
+}
+
+export async function logoutAdmin(token: string | null): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  await fetch('/api/auth/logout', { method: 'POST', headers });
+}
+
+export async function changeAdminPassword(
+  token: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const res = await fetch('/api/auth/change-password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  await parseJson<{ ok: boolean }>(res);
+}
+
+export async function fetchSystemSettings(): Promise<SystemSettings> {
+  const res = await fetch('/api/settings');
+  const data = await parseJson<{ settings: SystemSettings }>(res);
+  return data.settings;
+}
+
+export async function saveSystemSettings(
+  token: string,
+  settings: SystemSettings
+): Promise<SystemSettings> {
+  const res = await fetch('/api/settings', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ settings }),
+  });
+  const data = await parseJson<{ settings: SystemSettings }>(res);
+  return data.settings;
+}
+
+export async function resetSystemSettings(token: string): Promise<SystemSettings> {
+  const res = await fetch('/api/settings/reset', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await parseJson<{ settings: SystemSettings }>(res);
+  return data.settings;
+}
+
+export async function fetchCompanyStateFromServer(companyId: string): Promise<ERPState> {
+  const res = await fetch(`/api/erp/company/${encodeURIComponent(companyId)}/state`);
+  const data = await parseJson<{ state: ERPState }>(res);
+  return data.state;
+}
+
+export async function saveCompanyStateToServer(
+  token: string,
+  companyId: string,
+  state: ERPState
+): Promise<void> {
+  const res = await fetch(`/api/erp/company/${encodeURIComponent(companyId)}/state`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ state }),
+  });
+  await parseJson<{ ok: boolean }>(res);
+}
+
+export async function exportFullBackup(token: string): Promise<{
+  exportedAt: string;
+  settings: SystemSettings;
+  companies: Record<string, ERPState>;
+}> {
+  const res = await fetch('/api/erp/backup', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJson(res);
+}
+
+export async function restoreFullBackup(
+  token: string,
+  payload: { settings?: SystemSettings; companies?: Record<string, ERPState> }
+): Promise<{ settings: SystemSettings; companies: Record<string, ERPState> }> {
+  const res = await fetch('/api/erp/backup/restore', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJson(res);
+}

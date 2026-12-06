@@ -21,10 +21,10 @@ export function formatNumber(value: number, decimals = 2): string {
   }).format(safe);
 }
 
-export function formatBDT(amount: number): string {
+export function formatBDT(amount: number, decimals = 2): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   const sign = safe < 0 ? '-' : '';
-  return `${sign}৳ ${formatNumber(Math.abs(safe), 2)}`;
+  return `${sign}৳ ${formatNumber(Math.abs(safe), decimals)}`;
 }
 
 export function formatDateDDMMYYYY(dateInput: string): string {
@@ -525,20 +525,9 @@ export function applyCompleteProduction(
 
 export function canPerformRoleAction(
   role: UserRole,
-  action: 'edit_inventory' | 'delete_records' | 'approve_bom' | 'manage_production' | 'manage_finance' | 'sync_sheets'
+  _action: 'edit_inventory' | 'delete_records' | 'approve_bom' | 'manage_production' | 'manage_finance' | 'sync_sheets' | 'manage_settings'
 ): boolean {
-  if (role === 'Admin') return true;
-  if (role === 'Viewer') return false;
-  if (role === 'Production Manager') {
-    return action === 'approve_bom' || action === 'manage_production' || action === 'edit_inventory';
-  }
-  if (role === 'Inventory Controller') {
-    return action === 'edit_inventory' || action === 'sync_sheets';
-  }
-  if (role === 'Accountant') {
-    return action === 'manage_finance' || action === 'sync_sheets';
-  }
-  return false;
+  return role === 'Admin';
 }
 
 export interface ChartSeriesData {

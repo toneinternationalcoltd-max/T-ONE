@@ -142,6 +142,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
   }, [orders, statusFilter, search]);
 
   const openCreateModal = () => {
+    if (!canManage) return;
     const firstProd = products[0];
     const matchingBom = boms.find((b) => b.productId === firstProd?.id) || boms[0];
     const today = getTodayISO();
@@ -162,6 +163,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
   };
 
   const openEditModal = (order: ProductionOrder) => {
+    if (!canManage) return;
     setEditingOrder(order);
     setProductId(order.productId);
     setBomId(order.bomId);
@@ -243,12 +245,14 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
   };
 
   const handleStartClick = (orderId: string) => {
+    if (!canManage) return;
     setBannerError('');
     const err = onStartProduction(orderId);
     if (err) setBannerError(err);
   };
 
   const openFinishModal = (order: ProductionOrder) => {
+    if (!canManage) return;
     setFinishOrder(order);
     setActualProduced(String(order.plannedQty));
     setWastageQty('0');
@@ -310,7 +314,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                 type="button"
                 onClick={() => setStatusFilter(st)}
                 className={`rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:px-3 ${
-                  statusFilter === st ? 'liquid-drop-tab-active shadow-sm' : 'liquid-drop-tab text-slate-600'
+                  statusFilter === st ? 'liquid-drop-tab-active shadow-sm' : 'liquid-drop-tab text-slate-600 dark:text-slate-300'
                 }`}
               >
                 {st === 'ALL' ? 'All Orders' : st}
@@ -325,26 +329,27 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search order, product..."
               aria-label="Search production orders"
-              className="liquid-input w-full py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400"
+              className="liquid-input w-full py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 dark:text-slate-100"
             />
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={!canManage}
-          onClick={openCreateModal}
-          className="liquid-drop-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50 whitespace-nowrap shrink-0"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {t(lang, 'createProductionOrder')}
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="liquid-drop-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t(lang, 'createProductionOrder')}
+          </button>
+        )}
       </div>
 
       {bannerError && (
-        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-2.5 text-xs text-rose-700 shadow-sm">
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-2.5 text-xs text-rose-700 shadow-sm dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
           <span>{bannerError}</span>
-          <button type="button" onClick={() => setBannerError('')} aria-label="Dismiss error" className="text-rose-600 hover:text-rose-800">
+          <button type="button" onClick={() => setBannerError('')} aria-label="Dismiss error" className="text-rose-600 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-100">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -354,7 +359,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
       <div className="liquid-table-wrap overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="liquid-thead text-slate-600">
+            <thead className="liquid-thead text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="px-4 py-3 font-semibold">Order No.</th>
                 <th className="px-4 py-3 font-semibold">Product &amp; BOM</th>
@@ -367,35 +372,35 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                 <th className="px-4 py-3 text-right font-semibold">Workflow Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-sky-900/10">
+            <tbody className="divide-y divide-sky-900/10 dark:divide-slate-700/60">
               {filteredOrders.map((order) => (
-                <tr key={order.id} className="transition-colors hover:bg-white/60">
-                  <td className="px-4 py-3 font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                <tr key={order.id} className="transition-colors hover:bg-white/60 dark:hover:bg-slate-800/45">
+                  <td className="px-4 py-3 font-mono-num font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                     {order.orderNumber}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{order.productName}</div>
-                    <div className="text-[11px] text-slate-500">BOM {order.bomVersion}</div>
+                    <div className="font-medium text-slate-900 dark:text-slate-100">{order.productName}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">BOM {order.bomVersion}</div>
                   </td>
-                  <td className="px-4 py-3 font-mono-num text-[11px] text-slate-600 whitespace-nowrap">
+                  <td className="px-4 py-3 font-mono-num text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
                     <div>Start: {formatDateDDMMYYYY(order.startDate)}</div>
                     <div>Due: {formatDateDDMMYYYY(order.expectedCompletionDate)}</div>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="font-medium text-slate-800">{order.supervisor}</div>
-                    <div className="text-[11px] text-slate-500">{order.assignedWorkers}</div>
+                    <div className="font-medium text-slate-800 dark:text-slate-100">{order.supervisor}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{order.assignedWorkers}</div>
                   </td>
-                  <td className="px-4 py-3 text-[11px] text-slate-600">
+                  <td className="px-4 py-3 text-[11px] text-slate-600 dark:text-slate-300">
                     <div>RM: {order.rawMaterialWarehouse}</div>
                     <div>FG: {order.productionWarehouse}</div>
                   </td>
-                  <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900">
+                  <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                     {formatNumber(order.plannedQty, 0)}
                   </td>
                   <td className="px-4 py-3 text-right font-mono-num">
-                    <span className="font-semibold text-emerald-700">{formatNumber(order.actualProducedQty, 0)}</span>
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">{formatNumber(order.actualProducedQty, 0)}</span>
                     <span className="text-slate-400"> / </span>
-                    <span className="text-amber-700">{formatNumber(order.wastageQty, 0)}</span>
+                    <span className="text-amber-700 dark:text-amber-400">{formatNumber(order.wastageQty, 0)}</span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <OrderStatusText status={order.status} />
@@ -407,7 +412,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                         onClick={() => runOrderTriage(order)}
                         aria-label={`AI Triage ${order.orderNumber}`}
                         title={t(lang, 'aiTriage')}
-                        className="liquid-drop-icon p-1.5 text-blue-700 hover:text-blue-800"
+                        className="liquid-drop-icon p-1.5 text-blue-700 hover:text-blue-800 dark:text-sky-400 dark:hover:text-sky-300"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
                       </button>
@@ -415,7 +420,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                         type="button"
                         onClick={() => setJobCardOrder(order)}
                         aria-label={`View job card ${order.orderNumber}`}
-                        className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700"
+                        className="liquid-drop-glass inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                       >
                         <FileText className="h-3 w-3" /> Job Card
                       </button>
@@ -424,7 +429,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                           type="button"
                           onClick={() => openEditModal(order)}
                           aria-label={`Edit ${order.orderNumber}`}
-                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700"
+                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700 dark:text-slate-300 dark:hover:text-sky-400"
                         >
                           <Edit2 className="h-3.5 w-3.5" />
                         </button>
@@ -451,7 +456,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                         <button
                           type="button"
                           onClick={() => onCancelOrder(order.id)}
-                          className="liquid-drop-glass px-2 py-1 text-[11px] text-slate-600"
+                          className="liquid-drop-glass px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300"
                         >
                           Cancel
                         </button>
@@ -461,7 +466,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                           type="button"
                           onClick={() => setDeleteTarget(order)}
                           aria-label={`Delete ${order.orderNumber}`}
-                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600"
+                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -476,18 +481,18 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
       </div>
 
       {/* Create / Edit Production Order Modal */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="po-create-title">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 id="po-create-title" className="text-base font-semibold text-slate-900">
+      {canManage && createOpen && (
+        <div className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="po-create-title">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="po-create-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingOrder ? `Edit Production Order (${editingOrder.orderNumber})` : t(lang, 'createProductionOrder')}
               </h3>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
                 aria-label="Close create order modal"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -495,14 +500,14 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
 
             <form onSubmit={handleCreateSubmit} className="mt-4 space-y-4">
               {formError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 px-3 py-2 text-xs text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {formError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="po-product" className="block text-xs font-medium text-slate-700">Finished Product *</label>
+                  <label htmlFor="po-product" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Finished Product *</label>
                   <select
                     id="po-product"
                     value={productId}
@@ -512,7 +517,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                       const firstBom = boms.find((b) => b.productId === pid);
                       if (firstBom) setBomId(firstBom.id);
                     }}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   >
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>{p.code} · {p.name}</option>
@@ -521,12 +526,12 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="po-bom" className="block text-xs font-medium text-slate-700">Bill of Materials (BOM) *</label>
+                  <label htmlFor="po-bom" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Bill of Materials (BOM) *</label>
                   <select
                     id="po-bom"
                     value={selectedBom?.id || ''}
                     onChange={(e) => setBomId(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   >
                     {(productBoms.length > 0 ? productBoms : boms).map((b) => (
                       <option key={b.id} value={b.id}>{b.bomCode} ({b.version}) · {b.status}</option>
@@ -535,76 +540,76 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="po-qty" className="block text-xs font-medium text-slate-700">Planned Production Qty *</label>
+                  <label htmlFor="po-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Planned Production Qty *</label>
                   <input
                     id="po-qty"
                     type="number"
                     min="1"
                     value={plannedQty}
                     onChange={(e) => setPlannedQty(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono-num text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 font-mono-num text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="po-date" className="block text-xs font-medium text-slate-700">Order Date</label>
+                  <label htmlFor="po-date" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Order Date</label>
                   <input
                     id="po-date"
                     type="date"
                     value={productionDate}
                     onChange={(e) => setProductionDate(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="po-start" className="block text-xs font-medium text-slate-700">Start Date</label>
+                  <label htmlFor="po-start" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Start Date</label>
                   <input
                     id="po-start"
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="po-due" className="block text-xs font-medium text-slate-700">Expected Completion</label>
+                  <label htmlFor="po-due" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Expected Completion</label>
                   <input
                     id="po-due"
                     type="date"
                     value={expectedCompletionDate}
                     onChange={(e) => setExpectedCompletionDate(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="po-supervisor" className="block text-xs font-medium text-slate-700">Production Supervisor *</label>
+                  <label htmlFor="po-supervisor" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Production Supervisor *</label>
                   <input
                     id="po-supervisor"
                     type="text"
                     value={supervisor}
                     onChange={(e) => setSupervisor(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label htmlFor="po-workers" className="block text-xs font-medium text-slate-700">Assigned Workers</label>
+                  <label htmlFor="po-workers" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Assigned Workers</label>
                   <input
                     id="po-workers"
                     type="text"
                     value={assignedWorkers}
                     onChange={(e) => setAssignedWorkers(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="po-rm-wh" className="block text-xs font-medium text-slate-700">Raw Material Warehouse</label>
+                  <label htmlFor="po-rm-wh" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Raw Material Warehouse</label>
                   <select
                     id="po-rm-wh"
                     value={rawMaterialWarehouse}
                     onChange={(e) => setRawMaterialWarehouse(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   >
                     {warehouses.map((w) => (
                       <option key={w} value={w}>{w}</option>
@@ -612,12 +617,12 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="po-fg-wh" className="block text-xs font-medium text-slate-700">Production Warehouse (Finished Goods)</label>
+                  <label htmlFor="po-fg-wh" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Production Warehouse (Finished Goods)</label>
                   <select
                     id="po-fg-wh"
                     value={productionWarehouse}
                     onChange={(e) => setProductionWarehouse(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs"
+                    className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                   >
                     {warehouses.map((w) => (
                       <option key={w} value={w}>{w}</option>
@@ -627,13 +632,13 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
               </div>
 
               {previewRequirements && (
-                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
-                  <div className="font-semibold text-slate-800">Material Availability Check</div>
+                <div className="liquid-glass-subsurface p-3 text-xs">
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">Material Availability Check</div>
                   <div className="mt-2 space-y-1">
                     {previewRequirements.lines.map((l) => (
                       <div key={l.rawMaterialId} className="flex justify-between">
-                        <span className="text-slate-600">{l.rawMaterialName}</span>
-                        <span className={`font-mono-num ${l.isShortage ? 'font-semibold text-red-700' : 'text-slate-900'}`}>
+                        <span className="text-slate-600 dark:text-slate-300">{l.rawMaterialName}</span>
+                        <span className={`font-mono-num ${l.isShortage ? 'font-semibold text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
                           Need {formatNumber(l.totalRequiredQty, 2)} {l.unit} (Avail: {formatNumber(l.availableStock, 2)})
                         </span>
                       </div>
@@ -643,28 +648,28 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
               )}
 
               <div>
-                <label htmlFor="po-notes" className="block text-xs font-medium text-slate-700">Production Notes / Shift Instructions</label>
+                <label htmlFor="po-notes" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Production Notes / Shift Instructions</label>
                 <textarea
                   id="po-notes"
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Line assignment, priority dispatch notes, or quality target..."
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   {t(lang, 'cancel')}
                 </button>
                 <button
                   type="submit"
-                  className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
+                  className="liquid-drop-primary px-4 py-2 text-xs font-medium text-white"
                 >
                   {editingOrder ? 'Save Changes' : 'Create Order'}
                 </button>
@@ -676,46 +681,46 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
 
       {/* Job Card & Material Issue Slip Modal */}
       {jobCardOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="po-jobcard-title">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="po-jobcard-title">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
               <div>
-                <h3 id="po-jobcard-title" className="text-base font-semibold text-slate-900">
+                <h3 id="po-jobcard-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Production Job Card · {jobCardOrder.orderNumber}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {jobCardOrder.productName} · BOM {jobCardOrder.bomVersion} · Status: {jobCardOrder.status}
                 </p>
               </div>
-              <button type="button" onClick={() => setJobCardOrder(null)} aria-label="Close job card" className="rounded p-1 text-slate-400 hover:bg-slate-100">
+              <button type="button" onClick={() => setJobCardOrder(null)} aria-label="Close job card" className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
-              <div><span className="text-slate-500">Order Date:</span> <strong className="font-mono-num">{formatDateDDMMYYYY(jobCardOrder.productionDate)}</strong></div>
-              <div><span className="text-slate-500">Start Date:</span> <strong className="font-mono-num">{formatDateDDMMYYYY(jobCardOrder.startDate)}</strong></div>
-              <div><span className="text-slate-500">Due Date:</span> <strong className="font-mono-num">{formatDateDDMMYYYY(jobCardOrder.expectedCompletionDate)}</strong></div>
-              <div><span className="text-slate-500">Supervisor:</span> <strong>{jobCardOrder.supervisor}</strong></div>
-              <div><span className="text-slate-500">Team:</span> <strong>{jobCardOrder.assignedWorkers}</strong></div>
-              <div><span className="text-slate-500">Planned Qty:</span> <strong className="font-mono-num">{formatNumber(jobCardOrder.plannedQty, 0)}</strong></div>
-              <div><span className="text-slate-500">RM Source:</span> <strong>{jobCardOrder.rawMaterialWarehouse}</strong></div>
-              <div><span className="text-slate-500">FG Target:</span> <strong>{jobCardOrder.productionWarehouse}</strong></div>
-              <div><span className="text-slate-500">Produced / Waste:</span> <strong className="font-mono-num">{jobCardOrder.actualProducedQty} / {jobCardOrder.wastageQty}</strong></div>
+            <div className="liquid-glass-subsurface mt-4 grid grid-cols-2 gap-3 p-3 text-xs text-slate-800 dark:text-slate-200 sm:grid-cols-3">
+              <div><span className="text-slate-500 dark:text-slate-400">Order Date:</span> <strong className="font-mono-num">{formatDateDDMMYYYY(jobCardOrder.productionDate)}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">Start Date:</span> <strong className="font-mono-num">{formatDateDDMMYYYY(jobCardOrder.startDate)}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">Due Date:</span> <strong className="font-mono-num">{formatDateDDMMYYYY(jobCardOrder.expectedCompletionDate)}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">Supervisor:</span> <strong>{jobCardOrder.supervisor}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">Team:</span> <strong>{jobCardOrder.assignedWorkers}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">Planned Qty:</span> <strong className="font-mono-num">{formatNumber(jobCardOrder.plannedQty, 0)}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">RM Source:</span> <strong>{jobCardOrder.rawMaterialWarehouse}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">FG Target:</span> <strong>{jobCardOrder.productionWarehouse}</strong></div>
+              <div><span className="text-slate-500 dark:text-slate-400">Produced / Waste:</span> <strong className="font-mono-num">{jobCardOrder.actualProducedQty} / {jobCardOrder.wastageQty}</strong></div>
             </div>
 
             {jobCardOrder.notes && (
-              <div className="mt-3 rounded border border-slate-200 px-3 py-2 text-xs text-slate-700">
+              <div className="liquid-glass-subsurface mt-3 px-3 py-2 text-xs text-slate-700 dark:text-slate-200">
                 <strong>Notes:</strong> {jobCardOrder.notes}
               </div>
             )}
 
             {jobCardRequirements && (
               <div className="mt-4">
-                <div className="mb-2 text-xs font-semibold text-slate-800">Material Issue Slip (BOM Breakdown)</div>
-                <div className="overflow-x-auto rounded border border-slate-200">
+                <div className="mb-2 text-xs font-semibold text-slate-800 dark:text-slate-100">Material Issue Slip (BOM Breakdown)</div>
+                <div className="liquid-table-wrap overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                    <thead className="liquid-thead text-slate-600 dark:text-slate-300">
                       <tr>
                         <th className="px-3 py-2 font-semibold">Code</th>
                         <th className="px-3 py-2 font-semibold">Material</th>
@@ -725,31 +730,31 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                         <th className="px-3 py-2 text-right font-semibold">Est. Cost</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-sky-900/10 dark:divide-slate-700/60">
                       {jobCardRequirements.lines.map((line) => (
                         <tr key={line.rawMaterialId}>
-                          <td className="px-3 py-2 font-mono-num text-slate-600">{line.rawMaterialCode}</td>
-                          <td className="px-3 py-2 font-medium text-slate-900">{line.rawMaterialName}</td>
-                          <td className="px-3 py-2 text-right font-mono-num">{formatNumber(line.baseRequiredQty, 2)} {line.unit}</td>
-                          <td className="px-3 py-2 text-right font-mono-num text-slate-500">{formatNumber(line.wastageQty, 2)}</td>
-                          <td className="px-3 py-2 text-right font-mono-num font-semibold">{formatNumber(line.totalRequiredQty, 2)} {line.unit}</td>
-                          <td className="px-3 py-2 text-right font-mono-num">{formatBDT(line.lineCost)}</td>
+                          <td className="px-3 py-2 font-mono-num text-slate-600 dark:text-slate-300">{line.rawMaterialCode}</td>
+                          <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">{line.rawMaterialName}</td>
+                          <td className="px-3 py-2 text-right font-mono-num text-slate-700 dark:text-slate-200">{formatNumber(line.baseRequiredQty, 2)} {line.unit}</td>
+                          <td className="px-3 py-2 text-right font-mono-num text-slate-500 dark:text-slate-400">{formatNumber(line.wastageQty, 2)}</td>
+                          <td className="px-3 py-2 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100">{formatNumber(line.totalRequiredQty, 2)} {line.unit}</td>
+                          <td className="px-3 py-2 text-right font-mono-num text-slate-800 dark:text-slate-100">{formatBDT(line.lineCost)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-                <div className="mt-2 text-right font-mono-num text-xs font-semibold text-slate-900">
+                <div className="mt-2 text-right font-mono-num text-xs font-semibold text-slate-900 dark:text-slate-100">
                   Estimated Batch Cost (incl. Overhead): {formatBDT(jobCardRequirements.totalBatchCost)}
                 </div>
               </div>
             )}
 
-            <div className="mt-4 flex justify-end gap-2 border-t border-slate-200 pt-4">
+            <div className="mt-4 flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
               <button
                 type="button"
                 onClick={() => setJobCardOrder(null)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
               >
                 Close
               </button>
@@ -772,7 +777,7 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                     `${jobCardOrder.orderNumber}_Job_Card.pdf`
                   );
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
+                className="liquid-drop-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white"
               >
                 <FileText className="h-3.5 w-3.5" /> Export Job Card PDF
               </button>
@@ -782,74 +787,74 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
       )}
 
       {/* Finish Production Modal */}
-      {finishOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="po-finish-title">
-          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 id="po-finish-title" className="text-base font-semibold text-slate-900">
+      {canManage && finishOrder && (
+        <div className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="po-finish-title">
+          <div className="liquid-glass-modal liquid-modal-enter w-full max-w-md p-6">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="po-finish-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 Finish Production · {finishOrder.orderNumber}
               </h3>
               <button
                 type="button"
                 onClick={() => setFinishOrder(null)}
                 aria-label="Close finish modal"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <form onSubmit={handleFinishSubmit} className="mt-4 space-y-4">
               {formError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 px-3 py-2 text-xs text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {formError}
                 </div>
               )}
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 Completing this order will add the actual produced units of <strong>{finishOrder.productName}</strong> to <strong>{finishOrder.productionWarehouse}</strong>.
               </p>
               <div>
-                <label htmlFor="fin-actual" className="block text-xs font-medium text-slate-700">Actual Good Units Produced *</label>
+                <label htmlFor="fin-actual" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Actual Good Units Produced *</label>
                 <input
                   id="fin-actual"
                   type="number"
                   min="1"
                   value={actualProduced}
                   onChange={(e) => setActualProduced(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono-num text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 font-mono-num text-xs"
                 />
               </div>
               <div>
-                <label htmlFor="fin-waste" className="block text-xs font-medium text-slate-700">Wastage / Rejection Qty</label>
+                <label htmlFor="fin-waste" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Wastage / Rejection Qty</label>
                 <input
                   id="fin-waste"
                   type="number"
                   min="0"
                   value={wastageQty}
                   onChange={(e) => setWastageQty(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono-num text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 font-mono-num text-xs"
                 />
               </div>
               <div>
-                <label htmlFor="fin-date" className="block text-xs font-medium text-slate-700">Completion Date</label>
+                <label htmlFor="fin-date" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Completion Date</label>
                 <input
                   id="fin-date"
                   type="date"
                   value={completedDate}
                   onChange={(e) => setCompletedDate(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
+                  className="liquid-input mt-1 w-full px-3 py-2 text-xs"
                 />
               </div>
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setFinishOrder(null)}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-md bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800"
+                  className="liquid-drop-emerald px-4 py-2 text-xs font-medium text-white"
                 >
                   Complete &amp; Receive Stock
                 </button>
@@ -874,16 +879,16 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
 
       {triageTargetOrder && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-4"
+          className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="po-triage-title"
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="liquid-glass-modal liquid-modal-enter max-h-[90vh] w-full max-w-md overflow-y-auto p-5">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-blue-700" />
-                <h3 id="po-triage-title" className="text-sm font-semibold text-slate-900">
+                <Sparkles className="h-4 w-4 text-blue-700 dark:text-sky-400" />
+                <h3 id="po-triage-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   AI Production Triage · {triageTargetOrder.orderNumber}
                 </h3>
               </div>
@@ -891,65 +896,65 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                 type="button"
                 onClick={() => setTriageTargetOrder(null)}
                 aria-label="Close AI production triage"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="mt-4 space-y-3 text-xs">
               {triageLoading && (
-                <div className="rounded border border-slate-200 bg-slate-50 p-4 text-center text-slate-600">
+                <div className="liquid-glass-subsurface p-4 text-center text-slate-600 dark:text-slate-300">
                   Analyzing BOM shortage, planned quantity, and floor risk...
                 </div>
               )}
               {triageError && (
-                <div className="rounded border border-red-200 bg-red-50 p-3 text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50/85 p-3 text-red-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {triageError}
                 </div>
               )}
               {triageResult && (
                 <div className="space-y-3">
                   {triageResult.approvalRequired && (
-                    <div className="rounded border border-slate-200 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="liquid-glass-subsurface p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Supervisor Release Gate
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <span className={`font-semibold ${triageResult.approvalRequired.recommended ? 'text-amber-700' : 'text-emerald-700'}`}>
+                        <span className={`font-semibold ${triageResult.approvalRequired.recommended ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                           {triageResult.approvalRequired.recommended ? 'Review Before Starting' : 'Ready for Floor Execution'}
                         </span>
-                        <span className="font-mono-num text-slate-700">
+                        <span className="font-mono-num text-slate-700 dark:text-slate-200">
                           P(review): {(triageResult.approvalRequired.probability * 100).toFixed(1)}%
                         </span>
                       </div>
                     </div>
                   )}
                   {triageResult.routingPriority && (
-                    <div className="rounded border border-slate-200 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="liquid-glass-subsurface p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Routing Recommendation
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <span className="font-semibold text-blue-700">
+                        <span className="font-semibold text-blue-700 dark:text-sky-400">
                           {triageResult.routingPriority.choice.replace(/_/g, ' ')}
                         </span>
-                        <span className="font-mono-num text-slate-700">
+                        <span className="font-mono-num text-slate-700 dark:text-slate-200">
                           Conf: {(triageResult.routingPriority.confidence * 100).toFixed(1)}%
                         </span>
                       </div>
                     </div>
                   )}
                   {triageResult.operationalRisk && (
-                    <div className="rounded border border-slate-200 p-3">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="liquid-glass-subsurface p-3">
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <span>Execution Risk Score</span>
-                        <span className="font-mono-num text-slate-900">
+                        <span className="font-mono-num text-slate-900 dark:text-slate-100">
                           {triageResult.operationalRisk.score.toFixed(2)} / {triageResult.operationalRisk.maxScore}
                         </span>
                       </div>
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded bg-slate-100">
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded bg-slate-200/80 dark:bg-slate-700/80">
                         <div
-                          className="h-full bg-blue-700"
+                          className="h-full bg-blue-700 dark:bg-sky-500"
                           style={{ width: `${Math.min(100, Math.round(triageResult.operationalRisk.normalized * 100))}%` }}
                         />
                       </div>
@@ -957,11 +962,11 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
                   )}
                 </div>
               )}
-              <div className="flex justify-end border-t border-slate-200 pt-3">
+              <div className="flex justify-end border-t border-white/60 pt-3 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setTriageTargetOrder(null)}
-                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   Close
                 </button>
@@ -977,27 +982,27 @@ export const ProductionOrderManager: React.FC<ProductionOrderManagerProps> = ({
 const OrderStatusText: React.FC<{ status: ProductionStatus }> = ({ status }) => {
   if (status === 'Completed') {
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="h-3.5 w-3.5" /> Completed
       </span>
     );
   }
   if (status === 'In Progress') {
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-blue-700">
+      <span className="inline-flex items-center gap-1 font-medium text-blue-700 dark:text-sky-400">
         <Play className="h-3.5 w-3.5" /> In Progress
       </span>
     );
   }
   if (status === 'Planned') {
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+      <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
         <Clock className="h-3.5 w-3.5" /> Planned
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 font-medium text-slate-500">
+    <span className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400">
       <XCircle className="h-3.5 w-3.5" /> Cancelled
     </span>
   );

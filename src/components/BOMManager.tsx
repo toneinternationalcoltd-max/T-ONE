@@ -92,6 +92,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
   );
 
   const openCreateModal = () => {
+    if (!canEdit) return;
     setEditing(null);
     setFormError('');
     setProductId(products[0]?.id || '');
@@ -121,6 +122,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
   };
 
   const openEditModal = (bom: BillOfMaterials) => {
+    if (!canEdit) return;
     setEditing(bom);
     setFormError('');
     setProductId(bom.productId);
@@ -134,6 +136,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
   };
 
   const handleDuplicate = (bom: BillOfMaterials) => {
+    if (!canEdit) return;
     const verMatch = bom.version.match(/^v(\d+)\.(\d+)$/);
     const nextVersion = verMatch ? `v${verMatch[1]}.${parseInt(verMatch[2], 10) + 1}` : `${bom.version}-copy`;
     const duplicated: BillOfMaterials = {
@@ -256,27 +259,28 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
       {/* Header Bar */}
       <div className="liquid-glass-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">Bill of Materials (BOM) Engineering</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Bill of Materials (BOM) Engineering</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Define raw material recipes, wastage factors, version approvals, and batch requirements.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={!canEdit}
-          onClick={openCreateModal}
-          className="liquid-drop-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50 whitespace-nowrap shrink-0"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {t(lang, 'createBOM')}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="liquid-drop-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t(lang, 'createBOM')}
+          </button>
+        )}
       </div>
 
       {/* BOM Registry Table */}
       <div className="liquid-table-wrap overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="liquid-thead text-slate-600">
+            <thead className="liquid-thead text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="px-4 py-3 font-semibold">BOM Code</th>
                 <th className="px-4 py-3 font-semibold">Finished Product</th>
@@ -286,88 +290,93 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                 <th className="px-4 py-3 text-right font-semibold">Material + Wastage</th>
                 <th className="px-4 py-3 text-right font-semibold">Est. Unit Cost</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                {(canEdit || canApprove || canDelete) && <th className="px-4 py-3 text-right font-semibold">Actions</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-sky-900/10">
+            <tbody className="divide-y divide-sky-900/10 dark:divide-slate-700/60">
               {boms.map((bom) => {
                 const totals = computeBOMTotals(bom.items, bom.overheadCostPerUnit);
                 const isSelected = activeBom?.id === bom.id;
                 return (
                   <tr
                     key={bom.id}
-                    className={`transition-colors hover:bg-white/60 ${isSelected ? 'bg-sky-50/80' : ''}`}
+                    className={`transition-colors hover:bg-white/60 dark:hover:bg-slate-800/45 ${isSelected ? 'bg-sky-50/80 dark:bg-sky-900/35' : ''}`}
                   >
-                    <td className="px-4 py-3 font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono-num font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => setSelectedBomId(bom.id)}
-                        className="text-blue-700 hover:underline"
+                        className="text-blue-700 hover:underline dark:text-sky-400"
                       >
                         {bom.bomCode}
                       </button>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{bom.productName}</div>
-                      <div className="font-mono-num text-[11px] text-slate-500">{bom.productCode}</div>
+                      <div className="font-medium text-slate-900 dark:text-slate-100">{bom.productName}</div>
+                      <div className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">{bom.productCode}</div>
                     </td>
-                    <td className="px-4 py-3 font-mono-num text-slate-700">{bom.version}</td>
-                    <td className="px-4 py-3 font-mono-num text-slate-600">
+                    <td className="px-4 py-3 font-mono-num text-slate-700 dark:text-slate-200">{bom.version}</td>
+                    <td className="px-4 py-3 font-mono-num text-slate-600 dark:text-slate-300">
                       {formatDateDDMMYYYY(bom.effectiveDate)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-num text-slate-700">
+                    <td className="px-4 py-3 text-right font-mono-num text-slate-700 dark:text-slate-200">
                       {bom.items.length}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-num text-slate-700">
+                    <td className="px-4 py-3 text-right font-mono-num text-slate-700 dark:text-slate-200">
                       {formatBDT(totals.totalMaterialWithWastage)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900">
+                    <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                       {formatBDT(totals.estimatedUnitProductionCost)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <BOMStatusLabel status={bom.status} />
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        {bom.status !== 'Approved' && canApprove && (
-                          <button
-                            type="button"
-                            onClick={() => handleApprove(bom)}
-                            className="liquid-drop-emerald px-2 py-1 text-[11px] font-medium text-white"
-                          >
-                            Approve
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => handleDuplicate(bom)}
-                          aria-label={`Duplicate ${bom.bomCode}`}
-                          title="Duplicate as next version"
-                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-slate-900"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => openEditModal(bom)}
-                          aria-label={`Edit ${bom.bomCode}`}
-                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!canDelete}
-                          onClick={() => setDeleteTarget(bom)}
-                          aria-label={`Delete ${bom.bomCode}`}
-                          className="liquid-drop-icon p-1.5 text-slate-500 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                    {(canEdit || canApprove || canDelete) && (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {bom.status !== 'Approved' && canApprove && (
+                            <button
+                              type="button"
+                              onClick={() => handleApprove(bom)}
+                              className="liquid-drop-emerald px-2 py-1 text-[11px] font-medium text-white"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicate(bom)}
+                              aria-label={`Duplicate ${bom.bomCode}`}
+                              title="Duplicate as next version"
+                              className="liquid-drop-icon p-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(bom)}
+                              aria-label={`Edit ${bom.bomCode}`}
+                              className="liquid-drop-icon p-1.5 text-slate-500 hover:text-blue-700 dark:text-slate-300 dark:hover:text-sky-400"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(bom)}
+                              aria-label={`Delete ${bom.bomCode}`}
+                              className="liquid-drop-icon p-1.5 text-slate-500 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -379,21 +388,21 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
       {/* Batch Material Requirement Calculator */}
       {activeBom && requirementCalc && (
         <section aria-label="Material Requirement Calculator" className="liquid-glass-card p-5">
-          <div className="flex flex-col gap-3 border-b border-white/60 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-b border-white/60 pb-4 dark:border-slate-700/70 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
-              <Calculator className="h-4 w-4 text-blue-700" />
+              <Calculator className="h-4 w-4 text-blue-700 dark:text-sky-400" />
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Batch Material Requirement Calculator · {activeBom.bomCode} ({activeBom.productName})
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Automatically computes raw material needs with expected wastage &amp; stock availability.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <label htmlFor="bom-calc-qty" className="text-xs font-medium text-slate-700 whitespace-nowrap">
+              <label htmlFor="bom-calc-qty" className="text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
                 Planned Production Qty:
               </label>
               <input
@@ -402,14 +411,14 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                 min="1"
                 value={calcQty}
                 onChange={(e) => setCalcQty(e.target.value)}
-                className="liquid-input w-28 px-3 py-1.5 font-mono-num text-xs font-semibold text-slate-900"
+                className="liquid-input w-28 px-3 py-1.5 font-mono-num text-xs font-semibold text-slate-900 dark:text-slate-100"
               />
             </div>
           </div>
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="liquid-thead text-slate-600">
+              <thead className="liquid-thead text-slate-600 dark:text-slate-300">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Raw Material</th>
                   <th className="px-3 py-2 text-right font-semibold">Base Qty</th>
@@ -420,35 +429,35 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                   <th className="px-3 py-2 text-right font-semibold">Batch Cost</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-sky-900/10">
+              <tbody className="divide-y divide-sky-900/10 dark:divide-slate-700/60">
                 {requirementCalc.lines.map((line) => (
-                  <tr key={line.rawMaterialId} className="transition-colors hover:bg-white/60">
+                  <tr key={line.rawMaterialId} className="transition-colors hover:bg-white/60 dark:hover:bg-slate-800/45">
                     <td className="px-3 py-2.5">
-                      <span className="font-mono-num text-slate-500">{line.rawMaterialCode}</span> ·{' '}
-                      <span className="font-medium text-slate-900">{line.rawMaterialName}</span>
+                      <span className="font-mono-num text-slate-500 dark:text-slate-400">{line.rawMaterialCode}</span> ·{' '}
+                      <span className="font-medium text-slate-900 dark:text-slate-100">{line.rawMaterialName}</span>
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-slate-700">
+                    <td className="px-3 py-2.5 text-right font-mono-num text-slate-700 dark:text-slate-200">
                       {formatNumber(line.baseRequiredQty, 2)} {line.unit}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-slate-500">
+                    <td className="px-3 py-2.5 text-right font-mono-num text-slate-500 dark:text-slate-400">
                       {formatNumber(line.wastageQty, 2)} {line.unit}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num font-semibold text-slate-900">
+                    <td className="px-3 py-2.5 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                       {formatNumber(line.totalRequiredQty, 2)} {line.unit}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-slate-700">
+                    <td className="px-3 py-2.5 text-right font-mono-num text-slate-700 dark:text-slate-200">
                       {formatNumber(line.availableStock, 2)} {line.unit}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono-num">
                       {line.isShortage ? (
-                        <span className="font-semibold text-rose-600">
+                        <span className="font-semibold text-rose-600 dark:text-rose-400">
                           Short {formatNumber(line.shortageQty, 2)} {line.unit}
                         </span>
                       ) : (
-                        <span className="text-emerald-700">Available</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">Available</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num font-medium text-slate-900">
+                    <td className="px-3 py-2.5 text-right font-mono-num font-medium text-slate-900 dark:text-slate-100">
                       {formatBDT(line.lineCost)}
                     </td>
                   </tr>
@@ -457,15 +466,15 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
             </table>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-white/60 pt-3 text-xs">
-            <div className="text-slate-600">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-white/60 pt-3 text-xs dark:border-slate-700/70">
+            <div className="text-slate-600 dark:text-slate-300">
               {requirementCalc.hasAnyShortage ? (
-                <span className="inline-flex items-center gap-1.5 font-medium text-rose-600">
+                <span className="inline-flex items-center gap-1.5 font-medium text-rose-600 dark:text-rose-400">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   Material shortage detected for this batch size. Raise a Purchase Order before starting production.
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   All raw materials are in sufficient stock for {calcQty} units.
                 </span>
@@ -483,18 +492,18 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                     );
                     setTimeout(() => setSyncedNotice(''), 3500);
                   }}
-                  className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   Sync Unit Cost to Product Master
                 </button>
               )}
-              <div className="font-mono-num text-sm font-semibold text-slate-900">
+              <div className="font-mono-num text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Total Estimated Batch Cost: {formatBDT(requirementCalc.totalBatchCost)}
               </div>
             </div>
           </div>
           {syncedNotice && (
-            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs text-emerald-800 shadow-sm">
+            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs text-emerald-800 shadow-sm dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200">
               {syncedNotice}
             </div>
           )}
@@ -502,18 +511,18 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
       )}
 
       {/* Create / Edit BOM Modal */}
-      {modalOpen && (
+      {canEdit && modalOpen && (
         <div className="liquid-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="bom-modal-title">
           <div className="liquid-glass-modal liquid-modal-enter max-h-[92vh] w-full max-w-3xl overflow-y-auto p-6">
-            <div className="flex items-center justify-between border-b border-white/60 pb-3">
-              <h3 id="bom-modal-title" className="text-base font-semibold text-slate-900">
+            <div className="flex items-center justify-between border-b border-white/60 pb-3 dark:border-slate-700/70">
+              <h3 id="bom-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editing ? `Edit BOM (${editing.bomCode})` : t(lang, 'createBOM')}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close BOM modal"
-                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700"
+                className="liquid-drop-icon p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -521,14 +530,14 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               {formError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-700 shadow-sm">
+                <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-700 shadow-sm dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
                   {formError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                 <div className="sm:col-span-2">
-                  <label htmlFor="bom-product" className="block text-xs font-medium text-slate-700">Finished Product *</label>
+                  <label htmlFor="bom-product" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Finished Product *</label>
                   <select
                     id="bom-product"
                     value={productId}
@@ -542,7 +551,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="bom-version" className="block text-xs font-medium text-slate-700">Version</label>
+                  <label htmlFor="bom-version" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Version</label>
                   <input
                     id="bom-version"
                     type="text"
@@ -553,7 +562,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="bom-date" className="block text-xs font-medium text-slate-700">Effective Date</label>
+                  <label htmlFor="bom-date" className="block text-xs font-medium text-slate-700 dark:text-slate-200">Effective Date</label>
                   <input
                     id="bom-date"
                     type="date"
@@ -567,11 +576,11 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
               {/* Raw Materials Rows */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800">Raw Material Formula (Per 1 Unit)</span>
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">Raw Material Formula (Per 1 Unit)</span>
                   <button
                     type="button"
                     onClick={addIngredientRow}
-                    className="liquid-drop-glass px-2.5 py-1 text-xs font-medium text-slate-700"
+                    className="liquid-drop-glass px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
                   >
                     <Plus className="h-3 w-3 inline mr-1" /> Add Material
                   </button>
@@ -581,10 +590,10 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                   {items.map((item, idx) => (
                     <div
                       key={item.id}
-                      className="grid grid-cols-2 items-center gap-2 border-b border-sky-900/10 pb-3 last:border-b-0 last:pb-0 sm:grid-cols-12 sm:border-b-0 sm:pb-0"
+                      className="grid grid-cols-2 items-center gap-2 border-b border-sky-900/10 pb-3 last:border-b-0 last:pb-0 dark:border-slate-700/60 sm:grid-cols-12 sm:border-b-0 sm:pb-0"
                     >
                       <div className="col-span-2 sm:col-span-4">
-                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 sm:hidden">Raw Material</span>
+                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:hidden">Raw Material</span>
                         <select
                           aria-label={`Select raw material row ${idx + 1}`}
                           value={item.rawMaterialId}
@@ -597,7 +606,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                         </select>
                       </div>
                       <div className="col-span-1 sm:col-span-2">
-                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 sm:hidden">Qty</span>
+                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:hidden">Qty</span>
                         <input
                           type="number"
                           step="0.001"
@@ -609,7 +618,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                         />
                       </div>
                       <div className="col-span-1 sm:col-span-2">
-                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 sm:hidden">Unit</span>
+                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:hidden">Unit</span>
                         <input
                           type="text"
                           aria-label={`Unit row ${idx + 1}`}
@@ -619,7 +628,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                         />
                       </div>
                       <div className="col-span-1 sm:col-span-2">
-                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 sm:hidden">Unit Cost (BDT)</span>
+                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:hidden">Unit Cost (BDT)</span>
                         <input
                           type="number"
                           step="0.01"
@@ -631,7 +640,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                         />
                       </div>
                       <div className="col-span-1 sm:col-span-1">
-                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 sm:hidden">Waste %</span>
+                        <span className="mb-0.5 block text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:hidden">Waste %</span>
                         <input
                           type="number"
                           step="0.1"
@@ -648,7 +657,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                           type="button"
                           onClick={() => removeIngredientRow(idx)}
                           aria-label={`Remove material row ${idx + 1}`}
-                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600"
+                          className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -660,7 +669,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="bom-overhead" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="bom-overhead" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     Overhead &amp; Labor Cost / Unit (BDT)
                   </label>
                   <input
@@ -673,7 +682,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="bom-status" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="bom-status" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                     BOM Status
                   </label>
                   <select
@@ -689,15 +698,15 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                   </select>
                 </div>
                 <div className="liquid-glass-subsurface p-3 text-xs">
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
                     <span>Raw Material Cost:</span>
                     <span className="font-mono-num">{formatBDT(formSummary.materialCostPerUnit)}</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
                     <span>Expected Wastage Cost:</span>
                     <span className="font-mono-num">{formatBDT(formSummary.wastageCostPerUnit)}</span>
                   </div>
-                  <div className="mt-1 flex justify-between border-t border-sky-900/10 pt-1 font-semibold text-slate-900">
+                  <div className="mt-1 flex justify-between border-t border-sky-900/10 pt-1 font-semibold text-slate-900 dark:border-slate-700/70 dark:text-slate-100">
                     <span>Estimated Unit Cost:</span>
                     <span className="font-mono-num">{formatBDT(formSummary.estimatedUnitProductionCost)}</span>
                   </div>
@@ -705,7 +714,7 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
               </div>
 
               <div>
-                <label htmlFor="bom-notes" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="bom-notes" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                   Engineering Notes / Mixing Instructions
                 </label>
                 <textarea
@@ -718,11 +727,11 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-white/60 pt-4">
+              <div className="flex justify-end gap-2 border-t border-white/60 pt-4 dark:border-slate-700/70">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700"
+                  className="liquid-drop-glass px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   {t(lang, 'cancel')}
                 </button>
@@ -757,16 +766,16 @@ export const BOMManager: React.FC<BOMManagerProps> = ({
 const BOMStatusLabel: React.FC<{ status: BOMStatus }> = ({ status }) => {
   if (status === 'Approved') {
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="h-3.5 w-3.5" /> Approved
       </span>
     );
   }
   if (status === 'Pending Approval') {
-    return <span className="font-medium text-amber-700">Pending Approval</span>;
+    return <span className="font-medium text-amber-700 dark:text-amber-400">Pending Approval</span>;
   }
   if (status === 'Draft') {
-    return <span className="font-medium text-slate-600">Draft</span>;
+    return <span className="font-medium text-slate-600 dark:text-slate-300">Draft</span>;
   }
-  return <span className="font-medium text-slate-400">Archived</span>;
+  return <span className="font-medium text-slate-400 dark:text-slate-500">Archived</span>;
 };

@@ -1,11 +1,6 @@
 export type Language = 'en' | 'bn' | 'zh';
 
-export type UserRole =
-  | 'Admin'
-  | 'Production Manager'
-  | 'Inventory Controller'
-  | 'Accountant'
-  | 'Viewer';
+export type UserRole = 'Viewer' | 'Admin';
 
 export type DateFilterPreset =
   | 'today'
@@ -23,7 +18,78 @@ export type NavigationTab =
   | 'bom'
   | 'production'
   | 'transactions'
-  | 'sheets_sync';
+  | 'sheets_sync'
+  | 'admin_panel';
+
+export type ThemeMode = 'light' | 'dark';
+export type ColorPaletteId = 'oceanic-aqua' | 'midnight-indigo' | 'emerald-teal' | 'violet-mist' | 'royal-cobalt';
+export type IconStyleMode = 'glass-container' | 'soft-gradient' | 'minimal';
+export type SidebarStyleMode = 'frosted-glass' | 'elevated-solid' | 'compact-rail';
+export type NavLayoutMode = 'sidebar' | 'top-tabs';
+export type FontFamilyPreset = 'jakarta-dm' | 'manrope' | 'outfit' | 'public-sans';
+export type FontSizePreset = 'compact' | 'standard' | 'comfortable';
+
+export interface SystemSettings {
+  general: {
+    systemTitle: string;
+    shortBrand: string;
+    companyAName: string;
+    companyBName: string;
+    currencySymbol: string;
+    dateFormat: 'DD-MM-YYYY' | 'YYYY-MM-DD';
+    timezone: string;
+    defaultLanguage: Language;
+  };
+  appearance: {
+    themeMode: ThemeMode;
+    paletteId: ColorPaletteId;
+    primaryColor: string;
+    secondaryColor: string;
+    accentGradient: string;
+    watercolorEffects: boolean;
+    liquidGlassEffects: boolean;
+    waterDropButtons: boolean;
+    glassTransparency: number; // 40 - 95
+    blurIntensity: number; // 8 - 32 px
+    cardOpacity: number; // 50 - 95
+    borderRadius: number; // 8 - 24 px
+    shadowIntensity: 'subtle' | 'medium' | 'deep';
+    iconStyle: IconStyleMode;
+    fontFamily: FontFamilyPreset;
+    fontSize: FontSizePreset;
+  };
+  navigation: {
+    sidebarStyle: SidebarStyleMode;
+    layout: NavLayoutMode;
+    showCompanyBadge: boolean;
+    visibleModules: Record<Exclude<NavigationTab, 'admin_panel'>, boolean>;
+  };
+  dashboard: {
+    showKpiCards: boolean;
+    showCharts: boolean;
+    showLowStockAlerts: boolean;
+    showWarehousePanel: boolean;
+    cardDensity: 'compact' | 'comfortable';
+  };
+  dataDisplay: {
+    decimalPlaces: 0 | 2;
+    tableDensity: 'compact' | 'normal';
+    showSkuColumn: boolean;
+    showBarcodeColumn: boolean;
+  };
+  notifications: {
+    enableLowStockBadge: boolean;
+    enableActionToasts: boolean;
+    enableSoundChime: boolean;
+    confirmDestructiveActions: boolean;
+  };
+  permissions: {
+    viewModeCanSeeFinancials: boolean;
+    viewModeCanExport: boolean;
+    viewModeCanAccessSheetsView: boolean;
+    adminSessionTimeoutMinutes: number;
+  };
+}
 
 export type MaterialStatus = 'Active' | 'Low Stock' | 'Out of Stock' | 'Inactive';
 export type ProductStatus = 'Active' | 'Low Stock' | 'Out of Stock' | 'Discontinued';
