@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import {
   ArrowLeftRight,
   Boxes,
+  Calendar,
   CheckCircle2,
   ClipboardList,
   Eye,
@@ -1013,6 +1014,30 @@ export default function App() {
     removeSingleRecord(expId);
   };
 
+  const addAppointment = (apt: AppointmentRecord) => {
+    commitAdminState((prev) => ({
+      ...prev,
+      appointments: [apt, ...(prev.appointments || [])],
+    }));
+    showNotify(`Scheduled booking appointment for ${apt.clientName}. Synced to Supabase.`);
+  };
+
+  const updateAppointment = (apt: AppointmentRecord) => {
+    commitAdminState((prev) => ({
+      ...prev,
+      appointments: (prev.appointments || []).map((a) => (a.id === apt.id ? apt : a)),
+    }));
+    showNotify(`Updated booking appointment #${apt.referenceNo}. Synced to Supabase.`);
+  };
+
+  const deleteAppointment = (id: string) => {
+    commitAdminState((prev) => ({
+      ...prev,
+      appointments: (prev.appointments || []).filter((a) => a.id !== id),
+    }));
+    showNotify('Booking appointment removed. Supabase synced.');
+  };
+
   const transferStock = (input: WarehouseTransferInput): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
     const res = applyWarehouseTransfer(state, input);
@@ -1146,6 +1171,15 @@ export default function App() {
         icon: (
           <ModernIcon styleMode={iconStyle} tone="ocean" size="sm">
             <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </ModernIcon>
+        ),
+      },
+      {
+        id: 'appointments',
+        label: 'Bookings & Appointments',
+        icon: (
+          <ModernIcon styleMode={iconStyle} tone="emerald" size="sm">
+            <Calendar className="h-3.5 w-3.5" strokeWidth={1.75} />
           </ModernIcon>
         ),
       },
@@ -1595,6 +1629,17 @@ export default function App() {
                 onDeleteExpense={deleteExpense}
                 onTransferStock={transferStock}
                 onAddWarehouse={addWarehouse}
+              />
+            )}
+
+            {activeTab === 'appointments' && (
+              <AppointmentManager
+                appointments={state.appointments || []}
+                lang={lang}
+                role={role}
+                onAdd={addAppointment}
+                onUpdate={updateAppointment}
+                onDelete={deleteAppointment}
               />
             )}
 
