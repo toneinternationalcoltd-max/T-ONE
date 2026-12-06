@@ -13,7 +13,12 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { INITIAL_ERP_STATE, MAIN_WAREHOUSE_NAME } from './data/seedData';
+import {
+  COMPANY_CONFIGS,
+  INITIAL_COMPANY_A_STATE,
+  INITIAL_COMPANY_B_STATE,
+  MAIN_WAREHOUSE_NAME,
+} from './data/multiCompanySeed';
 import type {
   BillOfMaterials,
   CustomLowStockAlert,
@@ -73,77 +78,62 @@ import { TransactionsLedger } from './components/TransactionsLedger';
 import { SheetsSyncCenter } from './components/SheetsSyncCenter';
 import { LiveTranslatorModal } from './components/LiveTranslatorModal';
 
-const STORAGE_KEY = 'erp_mfg_state_v1';
-const SEED_EXPENSES_ZERO_FLAG = 'erp_mfg_zero_seed_expenses_v1';
-const SINGLE_WAREHOUSE_FLAG = 'erp_mfg_single_warehouse_v1';
-const LEGACY_SEED_EXPENSE_IDS = new Set(['exp-1', 'exp-2', 'exp-3', 'exp-4']);
-const LEGACY_WAREHOUSES = new Set([
-  'Gazipur Plant Store',
-  'Dhaka Main Warehouse',
-  'Chattogram Distribution Depot',
-  'Main Factory Store',
-]);
-
-function mapLegacyWarehouse(name: string): string {
-  return LEGACY_WAREHOUSES.has(name) ? MAIN_WAREHOUSE_NAME : name;
-}
-
 export default function App() {
-  const [state, setState] = useState<ERPState>(() => {
+  const [activeCompanyId, setActiveCompanyId] = useState<string>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        let next = JSON.parse(saved) as ERPState;
-        if (!Array.isArray(next.customLowStockAlerts)) {
-          next = { ...next, customLowStockAlerts: [] };
-        }
-        if (!localStorage.getItem(SEED_EXPENSES_ZERO_FLAG)) {
-          localStorage.setItem(SEED_EXPENSES_ZERO_FLAG, '1');
-          const cleanedExpenses = Array.isArray(next.expenses)
-            ? next.expenses.filter((ex) => !LEGACY_SEED_EXPENSE_IDS.has(ex.id))
-            : [];
-          next = { ...next, expenses: cleanedExpenses };
-        }
-        if (!localStorage.getItem(SINGLE_WAREHOUSE_FLAG)) {
-          localStorage.setItem(SINGLE_WAREHOUSE_FLAG, '1');
-          const mappedWarehouses = Array.from(
-            new Set((next.warehouses || [MAIN_WAREHOUSE_NAME]).map(mapLegacyWarehouse))
-          );
-          next = {
-            ...next,
-            warehouses: mappedWarehouses.length ? mappedWarehouses : [MAIN_WAREHOUSE_NAME],
-            rawMaterials: (next.rawMaterials || []).map((rm) => ({
-              ...rm,
-              warehouse: mapLegacyWarehouse(rm.warehouse),
-            })),
-            products: (next.products || []).map((p) => ({
-              ...p,
-              warehouse: mapLegacyWarehouse(p.warehouse),
-            })),
-            productionOrders: (next.productionOrders || []).map((o) => ({
-              ...o,
-              productionWarehouse: mapLegacyWarehouse(o.productionWarehouse),
-              rawMaterialWarehouse: mapLegacyWarehouse(o.rawMaterialWarehouse),
-            })),
-            transactions: (next.transactions || []).map((tx) => ({
-              ...tx,
-              warehouse: mapLegacyWarehouse(tx.warehouse),
-            })),
-            customLowStockAlerts: (next.customLowStockAlerts || []).map((al) => ({
-              ...al,
-              warehouse: mapLegacyWarehouse(al.warehouse),
-            })),
-          };
-        }
-        return next;
-      }
-      localStorage.setItem(SEED_EXPENSES_ZERO_FLAG, '1');
-      localStorage.setItem(SINGLE_WAREHOUSE_FLAG, '1');
+      return localStorage.getItem('erp_active_company_v1') || 'tone-intl';
     } catch {
-      // ignore corrupted storage
+      return 'tone-intl';
     }
-    return INITIAL_ERP_STATE;
   });
+
+  const [state, setState] = useState<ERPState>(() => {
+    const storageKey = activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        return JSON.parse(saved) as ERPState;
+      }
+    } catch {
+      // ignore
+    }
+    return activeCompanyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE;
+  });
+
+  const handleCompanyChange = (companyId: string) => {
+    const currentKey = activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+    try {
+      localStorage.setItem(currentKey, JSON.stringify(state));
+    } catch {
+      // ignore
+    }
+    setActiveCompanyId(companyId);
+    try {
+      localStorage.setItem('erp_active_company_v1', companyId);
+    } catch {
+      // ignore
+    }
+    const targetKey = companyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+    try {
+      const saved = localStorage.getItem(targetKey);
+      if (saved) {
+        setState(JSON.parse(saved) as ERPState);
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    setState(companyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE);
+  };
+
+  useEffect(() => {
+    const storageKey = activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(state));
+    } catch {
+      // ignore
+    }
+  }, [state, activeCompanyId]);
 
   const [activeTab, setActiveTab] = useState<NavigationTab>('dashboard');
   const [lang, setLang] = useState<Language>(() => {
@@ -173,12 +163,13 @@ export default function App() {
   const [syncError, setSyncError] = useState('');
 
   useEffect(() => {
+    const storageKey = activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey, JSON.stringify(state));
     } catch {
       // ignore quota errors
     }
-  }, [state]);
+  }, [state, activeCompanyId]);
 
   useEffect(() => {
     try {
@@ -189,12 +180,13 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
+    const initial = activeCompanyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE;
     const unsub = initGoogleAuth(
       (user, token) => {
         setGoogleUser(user);
         setAccessToken(token);
         if (user.emailVerified) {
-          void loadErpWorkspaceFromFirestore(user, INITIAL_ERP_STATE)
+          void loadErpWorkspaceFromFirestore(user, initial)
             .then((cloudState) => {
               if (cloudState) setState(cloudState);
             })
@@ -765,8 +757,10 @@ export default function App() {
   };
 
   const resetWorkspace = () => {
-    setState(INITIAL_ERP_STATE);
-    localStorage.removeItem(STORAGE_KEY);
+    const initial = activeCompanyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE;
+    const storageKey = activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+    setState(initial);
+    localStorage.removeItem(storageKey);
     setSyncMessage('Restored factory demo dataset.');
     setSyncError('');
   };
@@ -976,6 +970,25 @@ export default function App() {
               >
                 中文
               </button>
+            </div>
+
+            {/* Company Selector Switcher */}
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="company-select" className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                Company:
+              </label>
+              <select
+                id="company-select"
+                value={activeCompanyId}
+                onChange={(e) => handleCompanyChange(e.target.value)}
+                className="liquid-input px-2.5 py-1.5 text-xs font-semibold text-slate-900 bg-white/90"
+              >
+                {COMPANY_CONFIGS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.shortName}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Role Switcher */}

@@ -184,6 +184,8 @@ export interface CustomLowStockAlert {
 }
 
 export interface ERPState {
+  companyId?: string;
+  companyName?: string;
   rawMaterials: RawMaterial[];
   products: Product[];
   boms: BillOfMaterials[];
@@ -194,6 +196,29 @@ export interface ERPState {
   productCategories: Record<string, string[]>;
   rawMaterialCategories: string[];
   warehouses: string[];
+  accounts?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    type: 'Asset' | 'Liability' | 'Equity' | 'Revenue' | 'Expense';
+    balance: number;
+    companyId?: string;
+  }>;
+  vouchers?: Array<{
+    id: string;
+    voucherNo: string;
+    date: string;
+    companyId?: string;
+    description: string;
+    status: string;
+    totalAmount: number;
+    lines: Array<{
+      accountId: string;
+      accountName: string;
+      debit: number;
+      credit: number;
+    }>;
+  }>;
 }
 
 export interface DashboardMetrics {
