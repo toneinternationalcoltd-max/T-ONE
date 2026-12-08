@@ -267,7 +267,7 @@ app.post('/api/auth/login', (req, res) => {
 
   const matchesDefault = password === 'TONE2012$' || verifyAdminPasscode(password);
   if (!matchesDefault) {
-    res.status(401).json({ error: 'Incorrect administrator password.' });
+    res.status(401).json({ error: 'Please boss give me the Right password.' });
     return;
   }
   const session = createAdminSession();

@@ -79,15 +79,12 @@ export async function loginAdmin(username: string, password: string): Promise<Au
       body: JSON.stringify({ username, password }),
     });
     return await parseJson<AuthLoginResponse>(res);
-  } catch {
-    if (username.toUpperCase() !== 'TONE') {
-      throw new Error('Incorrect username.');
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('Incorrect username')) {
+      throw err;
     }
-    if (password !== 'TONE2012$' && password !== 'admin123') {
-      const localPwd = localStorage.getItem('erp_local_admin_pwd');
-      if (localPwd && localPwd !== password) {
-        throw new Error('Incorrect administrator password.');
-      }
+    if (username.toUpperCase() !== 'TONE' || (password !== 'TONE2012$' && password !== 'admin123')) {
+      throw new Error('Please boss give me the Right password.');
     }
     const token = 'local-fallback-token-' + Date.now();
     const expiresAt = Date.now() + 30 * 60 * 1000;

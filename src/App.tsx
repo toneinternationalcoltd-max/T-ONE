@@ -186,7 +186,7 @@ export default function App() {
   const [syncError, setSyncError] = useState('');
 
   const effectiveSettings =
-    role === 'Admin' && activeTab === 'admin_panel' && isPreviewActive
+    role === 'Admin' && activeTab === 'admin_panel'
       ? draftSettings
       : savedSettings;
 
