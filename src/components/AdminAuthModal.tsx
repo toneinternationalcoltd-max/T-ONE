@@ -17,6 +17,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   onClose,
   onAuthenticated,
 }) => {
+  const [username, setUsername] = useState('TONE');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -54,6 +55,10 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
       return;
     }
 
+    if (!username.trim()) {
+      setError('Enter username (TONE).');
+      return;
+    }
     if (!password) {
       setError('Enter the administrator password to continue.');
       return;
@@ -61,7 +66,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
 
     setBusy(true);
     try {
-      const res = await loginAdmin(password);
+      const res = await loginAdmin(username.trim(), password);
       setPassword('');
       onAuthenticated(res.token, res.expiresAt);
     } catch (err) {
@@ -109,6 +114,22 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-300">
               {error}
+            </div>
+          )}
+
+          {!isSetupMode && (
+            <div>
+              <label htmlFor="admin-username-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Username *
+              </label>
+              <input
+                id="admin-username-input"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="TONE"
+                className="liquid-input mt-1 w-full px-3.5 py-2.5 text-xs font-semibold uppercase"
+              />
             </div>
           )}
 
