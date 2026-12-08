@@ -7,6 +7,7 @@
 4. **PII Isolation**: Email addresses in `/users/{userId}/private/{docId}` are readable and writable strictly by the owner (`request.auth.uid == userId`) or `isAdmin()`.
 5. **Immutable Ownership & Temporal Integrity**: `ownerId`, `workspaceId`, and `createdAt` cannot change after creation; `createdAt` (on create) and `updatedAt` (on create/update) must equal `request.time`.
 6. **Strict Schema & Bounds**: Every string, map, and list has explicit type checks, `.size()` upper bounds, and regex ID guards (`^[a-zA-Z0-9_\-]+$`).
+7. **System Settings Isolation**: Admin customization settings in `/userSettings/{userId}` are readable/writable solely by the verified owner (`request.auth.uid == userId`) or `isAdmin()`, bounded by strict keys (`ownerId`, `settings`, `createdAt`, `updatedAt`) and `settings.keys().size() <= 15`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must All Return `PERMISSION_DENIED`)
 1. **Identity Spoofing on Workspace Create**: Authenticated user `uid_attacker` submits `{ "ownerId": "uid_victim", ... }` -> Rejected (`ownerId == request.auth.uid` fails).

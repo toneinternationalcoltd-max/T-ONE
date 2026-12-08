@@ -18,6 +18,8 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen defenses', () => {
   assert.match(rulesContent, /affectedKeys\(\)\.hasOnly\(/);
   assert.match(rulesContent, /existing\(\)\.status != 'Completed'/);
   assert.match(rulesContent, /get\(\/databases\/\$\(database\)\/documents\/workspaces\/\$\(workspaceId\)\)\.data\.ownerId == request\.auth\.uid/);
+  assert.match(rulesContent, /function isValidUserSystemSettings\(data\)/);
+  assert.match(rulesContent, /match \/userSettings\/\{userId\}/);
   // Must never allow blanket list reads
   assert.doesNotMatch(rulesContent, /allow (read|list): if isSignedIn\(\);/);
 });

@@ -92,6 +92,7 @@ export interface SystemSettings {
     viewModeCanAccessSheetsView: boolean;
     adminSessionTimeoutMinutes: number;
   };
+  updatedAt?: string;
 }
 
 export type MaterialStatus = 'Active' | 'Low Stock' | 'Out of Stock' | 'Inactive';
@@ -283,6 +284,7 @@ export interface CustomLowStockAlert {
 export interface ERPState {
   companyId?: string;
   companyName?: string;
+  updatedAt?: string;
   rawMaterials: RawMaterial[];
   products: Product[];
   boms: BillOfMaterials[];

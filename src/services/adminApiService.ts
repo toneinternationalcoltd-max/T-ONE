@@ -156,7 +156,7 @@ export async function saveCompanyStateToServer(
   token: string,
   companyId: string,
   state: ERPState
-): Promise<void> {
+): Promise<ERPState | null> {
   const res = await fetch(`/api/erp/company/${encodeURIComponent(companyId)}/state`, {
     method: 'PUT',
     headers: {
@@ -165,7 +165,30 @@ export async function saveCompanyStateToServer(
     },
     body: JSON.stringify({ state }),
   });
-  await parseJson<{ ok: boolean }>(res);
+  const data = await parseJson<{ ok: boolean; state?: ERPState }>(res);
+  return data.state ?? null;
+}
+
+export async function syncAllToServer(
+  token: string,
+  payload?: {
+    settings?: SystemSettings;
+    companies?: Partial<Record<'tone-intl' | 'tone-2-intl', ERPState>>;
+  }
+): Promise<{
+  syncedAt: string;
+  settings: SystemSettings;
+  companies: Record<'tone-intl' | 'tone-2-intl', ERPState>;
+}> {
+  const res = await fetch('/api/erp/sync-all', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload || {}),
+  });
+  return parseJson(res);
 }
 
 export async function exportFullBackup(token: string): Promise<{

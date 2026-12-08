@@ -9,6 +9,7 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { DEFAULT_SYSTEM_SETTINGS } from './src/utils/defaultSettings';
 import { INITIAL_COMPANY_A_STATE, INITIAL_COMPANY_B_STATE } from './src/data/multiCompanySeed';
+import { mergeSystemSettings, normalizeCompanyState } from './src/utils/stateSync';
 import type { ERPState, SystemSettings } from './src/types/erp';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,10 +18,10 @@ const __dirname = path.dirname(__filename);
 const PORT = 3000;
 const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
 const envAdminPasscode = process.env.ADMIN_PASSCODE?.trim() || '';
-const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
 const DATA_DIR = path.resolve(__dirname, '.erp-data');
 const STORE_PATH = path.resolve(DATA_DIR, 'erp-store.json');
+const SESSIONS_PATH = path.resolve(DATA_DIR, 'erp-sessions.json');
 
 interface ServerStore {
   adminPasswordHash: string | null; // format: salt:hash (scrypt)
@@ -35,7 +36,10 @@ interface ActiveSession {
   lastActivityAt: number;
 }
 
-const activeSessions = new Map<string, ActiveSession>();
+interface SessionStoreFile {
+  secret: string;
+  sessions: ActiveSession[];
+}
 
 function ensureDataDir(): void {
   if (!fs.existsSync(DATA_DIR)) {
@@ -43,33 +47,56 @@ function ensureDataDir(): void {
   }
 }
 
-function mergeSettings(partial?: Partial<SystemSettings> | null): SystemSettings {
-  if (!partial || typeof partial !== 'object') {
-    return structuredClone(DEFAULT_SYSTEM_SETTINGS);
+function loadSessionState(): { secret: string; sessions: Map<string, ActiveSession> } {
+  ensureDataDir();
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  const map = new Map<string, ActiveSession>();
+  const now = Date.now();
+
+  if (fs.existsSync(SESSIONS_PATH)) {
+    try {
+      const raw = fs.readFileSync(SESSIONS_PATH, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<SessionStoreFile>;
+      const secret = envSecret || (typeof parsed.secret === 'string' && parsed.secret ? parsed.secret : crypto.randomBytes(32).toString('hex'));
+      if (Array.isArray(parsed.sessions)) {
+        for (const s of parsed.sessions) {
+          if (s && typeof s.id === 'string' && typeof s.expiresAt === 'number' && s.expiresAt > now) {
+            map.set(s.id, s);
+          }
+        }
+      }
+      return { secret, sessions: map };
+    } catch {
+      // fall through
+    }
   }
-  const incomingMarketing = partial.general?.marketingPersonnel;
   return {
-    general: {
-      ...DEFAULT_SYSTEM_SETTINGS.general,
-      ...(partial.general || {}),
-      marketingPersonnel: Array.isArray(incomingMarketing)
-        ? incomingMarketing.map((m) => String(m))
-        : [...DEFAULT_SYSTEM_SETTINGS.general.marketingPersonnel],
-    },
-    appearance: { ...DEFAULT_SYSTEM_SETTINGS.appearance, ...(partial.appearance || {}) },
-    navigation: {
-      ...DEFAULT_SYSTEM_SETTINGS.navigation,
-      ...(partial.navigation || {}),
-      visibleModules: {
-        ...DEFAULT_SYSTEM_SETTINGS.navigation.visibleModules,
-        ...(partial.navigation?.visibleModules || {}),
-      },
-    },
-    dashboard: { ...DEFAULT_SYSTEM_SETTINGS.dashboard, ...(partial.dashboard || {}) },
-    dataDisplay: { ...DEFAULT_SYSTEM_SETTINGS.dataDisplay, ...(partial.dataDisplay || {}) },
-    notifications: { ...DEFAULT_SYSTEM_SETTINGS.notifications, ...(partial.notifications || {}) },
-    permissions: { ...DEFAULT_SYSTEM_SETTINGS.permissions, ...(partial.permissions || {}) },
+    secret: envSecret || crypto.randomBytes(32).toString('hex'),
+    sessions: map,
   };
+}
+
+const sessionState = loadSessionState();
+const SESSION_SECRET = sessionState.secret;
+const activeSessions = sessionState.sessions;
+
+function persistSessions(): void {
+  ensureDataDir();
+  if (!SESSIONS_PATH.startsWith(DATA_DIR + path.sep)) return;
+  const now = Date.now();
+  const valid: ActiveSession[] = [];
+  for (const [id, s] of activeSessions.entries()) {
+    if (s.expiresAt > now) {
+      valid.push(s);
+    } else {
+      activeSessions.delete(id);
+    }
+  }
+  const data: SessionStoreFile = {
+    secret: SESSION_SECRET,
+    sessions: valid,
+  };
+  fs.writeFileSync(SESSIONS_PATH, JSON.stringify(data), { mode: 0o600 });
 }
 
 function loadStore(): ServerStore {
@@ -79,11 +106,18 @@ function loadStore(): ServerStore {
       const raw = fs.readFileSync(STORE_PATH, 'utf8');
       const parsed = JSON.parse(raw) as Partial<ServerStore>;
       return {
-        adminPasswordHash: typeof parsed.adminPasswordHash === 'string' ? parsed.adminPasswordHash : null,
-        settings: mergeSettings(parsed.settings),
+        adminPasswordHash:
+          typeof parsed.adminPasswordHash === 'string' ? parsed.adminPasswordHash : null,
+        settings: mergeSystemSettings(parsed.settings),
         companies: {
-          'tone-intl': parsed.companies?.['tone-intl'] || structuredClone(INITIAL_COMPANY_A_STATE),
-          'tone-2-intl': parsed.companies?.['tone-2-intl'] || structuredClone(INITIAL_COMPANY_B_STATE),
+          'tone-intl': normalizeCompanyState(
+            parsed.companies?.['tone-intl'] || structuredClone(INITIAL_COMPANY_A_STATE),
+            'tone-intl'
+          ),
+          'tone-2-intl': normalizeCompanyState(
+            parsed.companies?.['tone-2-intl'] || structuredClone(INITIAL_COMPANY_B_STATE),
+            'tone-2-intl'
+          ),
         },
       };
     } catch {
@@ -165,18 +199,22 @@ function verifyBearerToken(authHeader?: string): ActiveSession | null {
   const now = Date.now();
   if (now > session.expiresAt) {
     activeSessions.delete(sessionId);
+    persistSessions();
     return null;
   }
-  const timeoutMs = Math.max(5, serverStore.settings.permissions.adminSessionTimeoutMinutes || 30) * 60 * 1000;
+  const timeoutMs =
+    Math.max(5, serverStore.settings.permissions.adminSessionTimeoutMinutes || 30) * 60 * 1000;
   session.lastActivityAt = now;
   session.expiresAt = now + timeoutMs;
+  persistSessions();
   return session;
 }
 
 function createAdminSession(): { token: string; expiresAt: number } {
   const sessionId = crypto.randomUUID();
   const now = Date.now();
-  const timeoutMs = Math.max(5, serverStore.settings.permissions.adminSessionTimeoutMinutes || 30) * 60 * 1000;
+  const timeoutMs =
+    Math.max(5, serverStore.settings.permissions.adminSessionTimeoutMinutes || 30) * 60 * 1000;
   const session: ActiveSession = {
     id: sessionId,
     createdAt: now,
@@ -184,6 +222,7 @@ function createAdminSession(): { token: string; expiresAt: number } {
     expiresAt: now + timeoutMs,
   };
   activeSessions.set(sessionId, session);
+  persistSessions();
   return { token: signSessionToken(sessionId), expiresAt: session.expiresAt };
 }
 
@@ -266,7 +305,7 @@ app.post('/api/auth/setup', (req, res) => {
 app.post('/api/auth/login', (req, res) => {
   const username = typeof req.body?.username === 'string' ? req.body.username.trim() : 'TONE';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  
+
   if (username.toUpperCase() !== 'TONE') {
     res.status(401).json({ error: 'Incorrect username.' });
     return;
@@ -290,6 +329,7 @@ app.post('/api/auth/logout', (req, res) => {
   const session = verifyBearerToken(req.headers.authorization);
   if (session) {
     activeSessions.delete(session.id);
+    persistSessions();
   }
   res.json({ role: 'Viewer', ok: true });
 });
@@ -302,7 +342,8 @@ app.post('/api/auth/change-password', requireAdminAuth, (req, res) => {
     });
     return;
   }
-  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const currentPassword =
+    typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
   const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
 
   if (!verifyAdminPasscode(currentPassword)) {
@@ -331,14 +372,19 @@ app.put('/api/settings', requireAdminAuth, (req, res) => {
     res.status(400).json({ error: 'Valid settings payload is required.' });
     return;
   }
-  serverStore.settings = mergeSettings(incoming);
+  const merged = mergeSystemSettings(incoming);
+  merged.updatedAt = new Date().toISOString();
+  serverStore.settings = merged;
   saveStore(serverStore);
   res.json({ settings: serverStore.settings });
 });
 
 // Admin-only reset of System Settings
 app.post('/api/settings/reset', requireAdminAuth, (_req, res) => {
-  serverStore.settings = structuredClone(DEFAULT_SYSTEM_SETTINGS);
+  serverStore.settings = {
+    ...structuredClone(DEFAULT_SYSTEM_SETTINGS),
+    updatedAt: new Date().toISOString(),
+  };
   saveStore(serverStore);
   res.json({ settings: serverStore.settings });
 });
@@ -365,12 +411,50 @@ app.put('/api/erp/company/:companyId/state', requireAdminAuth, (req, res) => {
     res.status(400).json({ error: 'Valid ERP state payload is required.' });
     return;
   }
-  serverStore.companies[companyId] = {
-    ...nextState,
-    companyId,
-  };
+  const savedAt = new Date().toISOString();
+  serverStore.companies[companyId] = normalizeCompanyState(
+    {
+      ...nextState,
+      companyId,
+      updatedAt: savedAt,
+    },
+    companyId
+  );
   saveStore(serverStore);
-  res.json({ ok: true });
+  res.json({ ok: true, updatedAt: savedAt, state: serverStore.companies[companyId] });
+});
+
+// Atomic Multi-Company + SystemSettings Sync Endpoint (Admin Mode only)
+app.post('/api/erp/sync-all', requireAdminAuth, (req, res) => {
+  const body = (req.body || {}) as {
+    settings?: Partial<SystemSettings>;
+    companies?: Partial<Record<'tone-intl' | 'tone-2-intl', ERPState>>;
+  };
+  const nowIso = new Date().toISOString();
+
+  if (body.settings && typeof body.settings === 'object') {
+    const merged = mergeSystemSettings(body.settings);
+    merged.updatedAt = nowIso;
+    serverStore.settings = merged;
+  }
+  if (body.companies?.['tone-intl']) {
+    serverStore.companies['tone-intl'] = normalizeCompanyState(
+      { ...body.companies['tone-intl'], updatedAt: nowIso },
+      'tone-intl'
+    );
+  }
+  if (body.companies?.['tone-2-intl']) {
+    serverStore.companies['tone-2-intl'] = normalizeCompanyState(
+      { ...body.companies['tone-2-intl'], updatedAt: nowIso },
+      'tone-2-intl'
+    );
+  }
+  saveStore(serverStore);
+  res.json({
+    syncedAt: nowIso,
+    settings: serverStore.settings,
+    companies: serverStore.companies,
+  });
 });
 
 // Full Multi-Company + Settings Backup Export / Restore (Admin Mode only)
@@ -391,14 +475,23 @@ app.post('/api/erp/backup/restore', requireAdminAuth, (req, res) => {
     res.status(400).json({ error: 'Invalid backup payload.' });
     return;
   }
+  const nowIso = new Date().toISOString();
   if (body.settings) {
-    serverStore.settings = mergeSettings(body.settings);
+    const merged = mergeSystemSettings(body.settings);
+    merged.updatedAt = nowIso;
+    serverStore.settings = merged;
   }
   if (body.companies?.['tone-intl']) {
-    serverStore.companies['tone-intl'] = { ...body.companies['tone-intl'], companyId: 'tone-intl' };
+    serverStore.companies['tone-intl'] = normalizeCompanyState(
+      { ...body.companies['tone-intl'], updatedAt: nowIso },
+      'tone-intl'
+    );
   }
   if (body.companies?.['tone-2-intl']) {
-    serverStore.companies['tone-2-intl'] = { ...body.companies['tone-2-intl'], companyId: 'tone-2-intl' };
+    serverStore.companies['tone-2-intl'] = normalizeCompanyState(
+      { ...body.companies['tone-2-intl'], updatedAt: nowIso },
+      'tone-2-intl'
+    );
   }
   saveStore(serverStore);
   res.json({

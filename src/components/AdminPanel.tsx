@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   Bell,
   Check,
+  CloudUpload,
+  Copy,
   DatabaseBackup,
   Download,
   Eye,
@@ -10,6 +12,7 @@ import {
   Moon,
   Palette,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Settings,
@@ -41,11 +44,13 @@ import {
   DEFAULT_SYSTEM_SETTINGS,
   FONT_PRESETS,
 } from '../utils/defaultSettings';
+import { areSettingsEquivalent, SUPABASE_IDEMPOTENT_SQL } from '../utils/stateSync';
 import {
   changeAdminPassword,
   exportFullBackup,
   restoreFullBackup,
 } from '../services/adminApiService';
+import { verifySupabaseConnection } from '../services/supabaseService';
 import { ConfirmDialog } from './ConfirmDialog';
 
 type AdminSection =
@@ -59,20 +64,31 @@ type AdminSection =
   | 'security'
   | 'backup';
 
+export interface SyncAllResult {
+  syncedAt: string;
+  supabaseConnected: boolean;
+  supabaseStatus: string;
+  supabaseError?: string;
+  firestoreSynced: boolean;
+}
+
 interface AdminPanelProps {
   savedSettings: SystemSettings;
   draftSettings: SystemSettings;
   isPreviewActive: boolean;
+  isAutoSaving?: boolean;
   adminToken: string | null;
   managedByEnv: boolean;
   sessionExpiresAt: number | null;
   activeCompanyName: string;
+  googleUserEmail?: string | null;
   onDraftChange: (next: SystemSettings) => void;
   onTogglePreview: (active: boolean) => void;
   onSave: (next: SystemSettings) => Promise<void>;
   onResetDefaults: () => Promise<void>;
   onCancelDraft: () => void;
   onLogout: () => void;
+  onSyncAllDatabases?: () => Promise<SyncAllResult>;
   onRestoreBackupData: (companies: Record<string, ERPState>, settings?: SystemSettings) => void;
   onResetActiveCompany: () => void;
   onClearActiveCompany: () => void;
@@ -88,23 +104,26 @@ const SECTIONS: Array<{ id: AdminSection; label: string; icon: React.ReactNode }
   { id: 'dashboard', label: 'Modules & Dashboard', icon: <LayoutGrid className="h-4 w-4" /> },
   { id: 'display', label: 'Data & Notifications', icon: <Bell className="h-4 w-4" /> },
   { id: 'security', label: 'Roles & Security', icon: <Shield className="h-4 w-4" /> },
-  { id: 'backup', label: 'Backup & Restore', icon: <DatabaseBackup className="h-4 w-4" /> },
+  { id: 'backup', label: 'Database Sync & Backup', icon: <DatabaseBackup className="h-4 w-4" /> },
 ];
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   savedSettings,
   draftSettings,
   isPreviewActive,
+  isAutoSaving = false,
   adminToken,
   managedByEnv,
   sessionExpiresAt,
   activeCompanyName,
+  googleUserEmail,
   onDraftChange,
   onTogglePreview,
   onSave,
   onResetDefaults,
   onCancelDraft,
   onLogout,
+  onSyncAllDatabases,
   onRestoreBackupData,
   onResetActiveCompany,
   onClearActiveCompany,
@@ -114,6 +133,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [saving, setSaving] = useState(false);
   const [confirmResetModal, setConfirmResetModal] = useState(false);
   const [confirmCompanyReset, setConfirmCompanyReset] = useState<'reset' | 'clear' | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [showSupabaseSql, setShowSupabaseSql] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
 
   // Password change state
   const [currentPw, setCurrentPw] = useState('');
@@ -126,7 +149,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const marketingPersonnelList =
     draftSettings.general.marketingPersonnel || DEFAULT_MARKETING_PERSONNEL;
 
-  const hasUnsavedChanges = JSON.stringify(draftSettings) !== JSON.stringify(savedSettings);
+  const hasUnsavedChanges = !areSettingsEquivalent(draftSettings, savedSettings);
 
   const handleSaveClick = async () => {
     setSaving(true);
@@ -134,6 +157,55 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await onSave(draftSettings);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSyncAllClick = async (verifySupabaseFirst = false) => {
+    setSyncBusy(true);
+    setSyncFeedback(null);
+    try {
+      if (verifySupabaseFirst) {
+        const check = await verifySupabaseConnection();
+        if (!check.connected && !onSyncAllDatabases) {
+          const msg = check.error || 'Supabase table public.erp_workspaces is not ready.';
+          setSyncFeedback({ kind: 'error', text: msg });
+          onNotify(msg, 'error');
+          return;
+        }
+      }
+      if (!onSyncAllDatabases) return;
+      const result = await onSyncAllDatabases();
+      if (result.supabaseConnected) {
+        const msg = `All companies & settings saved across Backend DB, Supabase${
+          result.firestoreSynced ? ', and Firestore' : ''
+        }.`;
+        setSyncFeedback({ kind: 'success', text: msg });
+        onNotify(msg, 'success');
+      } else {
+        const detail =
+          result.supabaseStatus === 'missing_table'
+            ? 'Backend database saved. Run the Supabase SQL setup below in Supabase SQL Editor, then click Verify Supabase & Sync All.'
+            : `Backend database saved. Supabase note: ${result.supabaseError || 'not connected'}`;
+        setSyncFeedback({ kind: 'error', text: detail });
+        onNotify('Saved to Backend database. Check Supabase setup note.', 'success');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Database synchronization failed.';
+      setSyncFeedback({ kind: 'error', text: msg });
+      onNotify(msg, 'error');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleCopySql = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPABASE_IDEMPOTENT_SQL);
+      setCopiedSql(true);
+      window.setTimeout(() => setCopiedSql(false), 2500);
+      onNotify('Copied idempotent Supabase SQL script to clipboard.', 'success');
+    } catch {
+      onNotify('Select the SQL block and copy manually.', 'error');
     }
   };
 
@@ -266,11 +338,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <button
             type="button"
             onClick={handleSaveClick}
-            disabled={saving}
+            disabled={saving || isAutoSaving}
             className="liquid-drop-emerald inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold whitespace-nowrap"
           >
             <Save className="h-3.5 w-3.5" />
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving || isAutoSaving
+              ? 'Saving & Syncing...'
+              : hasUnsavedChanges
+              ? 'Save & Sync Changes'
+              : 'Saved to Database'}
           </button>
 
           <button
@@ -1330,16 +1406,91 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           )}
 
-          {/* 8. Backup & Restore */}
+          {/* 8. Database Sync, Backup & Restore */}
           {section === 'backup' && (
             <div className="space-y-6">
               <div>
                 <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Backup, Restore &amp; Data Reset
+                  Database Sync, Backup &amp; Data Reset
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Export full multi-company datasets and system customization settings, or reset active company records.
+                  Every customization and company task auto-saves as you work. Use these tools to run a full multi-company sync, verify Supabase setup, or export a JSON backup.
                 </p>
+              </div>
+
+              {/* Multi-Database Synchronization & Supabase Connector */}
+              <div className="liquid-glass-subsurface space-y-4 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Multi-Database Synchronization (Backend + Supabase{googleUserEmail ? ` + Firestore (${googleUserEmail})` : ''})
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      Synchronizes both T-ONE International Company Limited and T-ONE 2 International Company Limited along with all Admin customization settings.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={() => void handleSyncAllClick(false)}
+                      className="liquid-drop-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold whitespace-nowrap"
+                    >
+                      <CloudUpload className="h-3.5 w-3.5" />
+                      {syncBusy ? 'Syncing All...' : 'Sync All Companies & Settings Now'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={() => void handleSyncAllClick(true)}
+                      className="liquid-drop-glass inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold whitespace-nowrap"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Verify Supabase &amp; Sync All
+                    </button>
+                  </div>
+                </div>
+
+                {syncFeedback && (
+                  <div
+                    role="status"
+                    className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                      syncFeedback.kind === 'error'
+                        ? 'border-amber-300 bg-amber-50/90 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
+                        : 'border-emerald-300 bg-emerald-50/90 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
+                    }`}
+                  >
+                    {syncFeedback.text}
+                  </div>
+                )}
+
+                <div className="border-t border-slate-200/70 pt-3 dark:border-slate-700/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      aria-expanded={showSupabaseSql}
+                      onClick={() => setShowSupabaseSql((prev) => !prev)}
+                      className="liquid-drop-glass inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+                    >
+                      {showSupabaseSql
+                        ? 'Hide Supabase SQL Setup (erp_workspaces)'
+                        : 'Show Idempotent Supabase SQL (Fixes Policy 42710)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySql()}
+                      className="liquid-drop-glass inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+                    >
+                      {copiedSql ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedSql ? 'Copied SQL' : 'Copy Idempotent SQL'}
+                    </button>
+                  </div>
+
+                  {showSupabaseSql && (
+                    <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-950/95 p-3 font-mono text-[11px] leading-relaxed text-sky-100 dark:border-slate-700">
+                      {SUPABASE_IDEMPOTENT_SQL}
+                    </pre>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

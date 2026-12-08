@@ -26,7 +26,9 @@ import type {
   ProductionOrder,
   RawMaterial,
   StockTransaction,
+  SystemSettings,
 } from '../types/erp';
+import { mergeSystemSettings } from '../utils/stateSync';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -109,8 +111,9 @@ function sanitizeId(raw: string): string {
   return cleaned || `id_${Date.now()}`;
 }
 
-export function getWorkspaceIdForUser(uid: string): string {
-  return sanitizeId(`ws_${uid}`);
+export function getWorkspaceIdForUser(uid: string, companyId = 'tone-intl'): string {
+  const companySlug = companyId === 'tone-2-intl' ? 'tone_2_intl' : 'tone_intl';
+  return sanitizeId(`ws_${uid}_${companySlug}`);
 }
 
 function sanitizePayload(obj: Record<string, unknown>): Record<string, unknown> {
@@ -119,7 +122,6 @@ function sanitizePayload(obj: Record<string, unknown>): Record<string, unknown> 
   for (const [k, v] of entries) {
     if (v === undefined) continue;
     if (k === 'imageUrl' && typeof v === 'string' && v.startsWith('data:') && v.length > 40000) {
-      // Skip oversized inline base64 data URLs to respect Firestore 1MB document constraints
       continue;
     }
     out[k] = v;
@@ -127,12 +129,16 @@ function sanitizePayload(obj: Record<string, unknown>): Record<string, unknown> 
   return out;
 }
 
-export async function ensureUserWorkspace(user: User, state: ERPState): Promise<string> {
+export async function ensureUserWorkspace(
+  user: User,
+  state: ERPState,
+  companyId = state.companyId || 'tone-intl'
+): Promise<string> {
   if (!user.emailVerified) {
     throw new Error('Verified Google email is required for cloud database sync.');
   }
   const uid = sanitizeId(user.uid);
-  const wsId = getWorkspaceIdForUser(user.uid);
+  const wsId = getWorkspaceIdForUser(user.uid, companyId);
   const userPath = `users/${uid}`;
   const privatePath = `users/${uid}/private/info`;
   const wsPath = `workspaces/${wsId}`;
@@ -184,8 +190,14 @@ export async function ensureUserWorkspace(user: User, state: ERPState): Promise<
   try {
     const wsRef = doc(db, 'workspaces', wsId);
     const wsSnap = await getDoc(wsRef);
+    const wsName =
+      companyId === 'tone-2-intl'
+        ? 'T-ONE 2 International Company Limited'
+        : 'T-ONE International Company Limited';
     const warehouses = state.warehouses.slice(0, 30).map((w) => w.slice(0, 100));
-    const rawMaterialCategories = state.rawMaterialCategories.slice(0, 50).map((c) => c.slice(0, 100));
+    const rawMaterialCategories = state.rawMaterialCategories
+      .slice(0, 50)
+      .map((c) => c.slice(0, 100));
     const productCategories: Record<string, string[]> = {};
     for (const [k, v] of Object.entries(state.productCategories).slice(0, 50)) {
       productCategories[k.slice(0, 80)] = Array.isArray(v)
@@ -196,7 +208,7 @@ export async function ensureUserWorkspace(user: User, state: ERPState): Promise<
     if (!wsSnap.exists()) {
       await setDoc(wsRef, {
         ownerId: uid,
-        name: 'Inventory & Manufacturing ERP',
+        name: wsName,
         currency: 'BDT',
         dateFormat: 'DD-MM-YYYY',
         warehouses,
@@ -207,7 +219,7 @@ export async function ensureUserWorkspace(user: User, state: ERPState): Promise<
       });
     } else {
       await updateDoc(wsRef, {
-        name: 'Inventory & Manufacturing ERP',
+        name: wsName,
         warehouses,
         rawMaterialCategories,
         productCategories,
@@ -221,13 +233,64 @@ export async function ensureUserWorkspace(user: User, state: ERPState): Promise<
   return wsId;
 }
 
+export async function saveSystemSettingsToFirestore(
+  user: User,
+  settings: SystemSettings
+): Promise<void> {
+  if (!user.emailVerified) return;
+  const uid = sanitizeId(user.uid);
+  const path = `userSettings/${uid}`;
+  const cleanSettings = JSON.parse(JSON.stringify(mergeSystemSettings(settings))) as Record<
+    string,
+    unknown
+  >;
+
+  try {
+    const ref = doc(db, 'userSettings', uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ownerId: uid,
+        settings: cleanSettings,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        settings: cleanSettings,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadSystemSettingsFromFirestore(
+  user: User
+): Promise<SystemSettings | null> {
+  if (!user.emailVerified) return null;
+  const uid = sanitizeId(user.uid);
+  const path = `userSettings/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'userSettings', uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    if (!data?.settings || typeof data.settings !== 'object') return null;
+    return mergeSystemSettings(data.settings as Partial<SystemSettings>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
 export async function loadErpWorkspaceFromFirestore(
   user: User,
-  fallbackState: ERPState
+  fallbackState: ERPState,
+  companyId = fallbackState.companyId || 'tone-intl'
 ): Promise<ERPState | null> {
   if (!user.emailVerified) return null;
   const uid = sanitizeId(user.uid);
-  const wsId = getWorkspaceIdForUser(user.uid);
+  const wsId = getWorkspaceIdForUser(user.uid, companyId);
   const wsPath = `workspaces/${wsId}`;
   const recordsPath = `workspaces/${wsId}/records`;
 
@@ -296,7 +359,15 @@ export async function loadErpWorkspaceFromFirestore(
     return null;
   }
 
+  const updatedAtIso =
+    typeof wsData.updatedAt?.toDate === 'function'
+      ? (wsData.updatedAt.toDate() as Date).toISOString()
+      : undefined;
+
   return {
+    ...fallbackState,
+    companyId,
+    updatedAt: updatedAtIso,
     rawMaterials,
     products,
     boms,
@@ -304,7 +375,9 @@ export async function loadErpWorkspaceFromFirestore(
     transactions,
     expenses,
     customLowStockAlerts,
-    warehouses: Array.isArray(wsData.warehouses) ? (wsData.warehouses as string[]) : fallbackState.warehouses,
+    warehouses: Array.isArray(wsData.warehouses)
+      ? (wsData.warehouses as string[])
+      : fallbackState.warehouses,
     rawMaterialCategories: Array.isArray(wsData.rawMaterialCategories)
       ? (wsData.rawMaterialCategories as string[])
       : fallbackState.rawMaterialCategories,
@@ -320,11 +393,12 @@ export async function saveErpRecordToFirestore(
   kind: ErpRecordKind,
   recordId: string,
   status: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  companyId = 'tone-intl'
 ): Promise<void> {
   if (!user.emailVerified) return;
   const uid = sanitizeId(user.uid);
-  const wsId = getWorkspaceIdForUser(user.uid);
+  const wsId = getWorkspaceIdForUser(user.uid, companyId);
   const key = sanitizeId(recordId);
   const path = `workspaces/${wsId}/records/${key}`;
 
@@ -359,10 +433,11 @@ export async function saveErpRecordToFirestore(
 
 export async function deleteErpRecordFromFirestore(
   user: User,
-  recordId: string
+  recordId: string,
+  companyId = 'tone-intl'
 ): Promise<void> {
   if (!user.emailVerified) return;
-  const wsId = getWorkspaceIdForUser(user.uid);
+  const wsId = getWorkspaceIdForUser(user.uid, companyId);
   const key = sanitizeId(recordId);
   const path = `workspaces/${wsId}/records/${key}`;
   try {
@@ -374,9 +449,10 @@ export async function deleteErpRecordFromFirestore(
 
 export async function syncFullWorkspaceToFirestore(
   user: User,
-  state: ERPState
+  state: ERPState,
+  companyId = state.companyId || 'tone-intl'
 ): Promise<number> {
-  const wsId = await ensureUserWorkspace(user, state);
+  const wsId = await ensureUserWorkspace(user, state, companyId);
   const uid = sanitizeId(user.uid);
   const recordsPath = `workspaces/${wsId}/records`;
 
@@ -431,8 +507,18 @@ export async function syncFullWorkspaceToFirestore(
   ];
 
   const batchItems = allItems.slice(0, 450);
+  const targetKeys = new Set(batchItems.map((item) => sanitizeId(item.id)));
+
   try {
+    const existingSnap = await getDocs(
+      query(collection(db, 'workspaces', wsId, 'records'), where('ownerId', '==', uid), limit(500))
+    );
     const batch = writeBatch(db);
+    existingSnap.forEach((docSnap) => {
+      if (!targetKeys.has(docSnap.id)) {
+        batch.delete(docSnap.ref);
+      }
+    });
     for (const item of batchItems) {
       const key = sanitizeId(item.id);
       const ref = doc(db, 'workspaces', wsId, 'records', key);

@@ -129,6 +129,16 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserSystemSettings(data) {
+      return data.keys().hasAll(['ownerId', 'settings', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'settings', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.settings is map
+        && data.settings.keys().size() <= 15
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Connection Probe Collection (getDocFromServer on app startup)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -146,6 +156,28 @@ service cloud.firestore {
         && incoming().grantedAt == request.time;
       allow update: if false;
       allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admin Panel Customization & System Settings
+    match /userSettings/{userId} {
+      allow get: if isValidId(userId) && (isOwnerId(userId) || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId)
+        && (isOwnerId(userId) || isAdmin())
+        && isValidUserSystemSettings(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserSystemSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwnerId(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['settings', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwnerId(userId) || isAdmin());
     }
 
     // Public Operator Metadata (No PII)

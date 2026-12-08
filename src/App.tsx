@@ -73,6 +73,7 @@ import {
   resetSystemSettings,
   saveCompanyStateToServer,
   saveSystemSettings,
+  syncAllToServer,
 } from './services/adminApiService';
 import {
   getAccessToken,
@@ -89,11 +90,28 @@ import {
 } from './services/googleSheetsService';
 import {
   deleteErpRecordFromFirestore,
+  ensureUserWorkspace,
   loadErpWorkspaceFromFirestore,
+  loadSystemSettingsFromFirestore,
   saveErpRecordToFirestore,
+  saveSystemSettingsToFirestore,
   syncFullWorkspaceToFirestore,
 } from './services/firestoreService';
-import { loadWorkspaceFromSupabase, syncWorkspaceToSupabase } from './services/supabaseService';
+import {
+  loadSettingsFromSupabase,
+  loadWorkspaceFromSupabase,
+  syncAllToSupabase,
+  syncSettingsToSupabase,
+  syncWorkspaceToSupabase,
+} from './services/supabaseService';
+import {
+  areSettingsEquivalent,
+  isStateMatchingCompany,
+  mergeSystemSettings,
+  normalizeCompanyState,
+  pickFresherCompanyState,
+  pickFresherSettings,
+} from './utils/stateSync';
 import { DashboardView } from './components/DashboardView';
 import { RawMaterialManager } from './components/RawMaterialManager';
 import { ProductManager } from './components/ProductManager';
@@ -160,9 +178,18 @@ export default function App() {
   const [authManagedByEnv, setAuthManagedByEnv] = useState(false);
 
   // Admin Customization Settings State
-  const [savedSettings, setSavedSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
-  const [draftSettings, setDraftSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
-  const [isPreviewActive, setIsPreviewActive] = useState(false);
+  const [savedSettings, setSavedSettings] = useState<SystemSettings>(() => {
+    try {
+      const raw = localStorage.getItem('erp_system_settings_v1');
+      if (raw) return mergeSystemSettings(JSON.parse(raw) as Partial<SystemSettings>);
+    } catch {
+      // ignore
+    }
+    return DEFAULT_SYSTEM_SETTINGS;
+  });
+  const [draftSettings, setDraftSettings] = useState<SystemSettings>(savedSettings);
+  const [isPreviewActive, setIsPreviewActive] = useState(true);
+  const [isAutoSavingSettings, setIsAutoSavingSettings] = useState(false);
 
   const [activeTab, setActiveTab] = useState<NavigationTab>('dashboard');
   const [lang, setLang] = useState<Language>(() => {
@@ -182,6 +209,12 @@ export default function App() {
   // Toast notification state
   const [toast, setToast] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const isHydratedRef = useRef(false);
+  const stateRef = useRef<ERPState>(state);
+  stateRef.current = state;
+  const activeCompanyRef = useRef<string>(activeCompanyId);
+  activeCompanyRef.current = activeCompanyId;
+  const autoSaveTimerRef = useRef<number | null>(null);
 
   // Google Sheets OAuth & Sync State
   const [googleUser, setGoogleUser] = useState<User | null>(null);
@@ -194,7 +227,7 @@ export default function App() {
   const [syncError, setSyncError] = useState('');
 
   const effectiveSettings =
-    role === 'Admin' && activeTab === 'admin_panel'
+    role === 'Admin' && isPreviewActive
       ? draftSettings
       : savedSettings;
 
@@ -208,6 +241,72 @@ export default function App() {
     [savedSettings.notifications.enableActionToasts]
   );
 
+  const hydrateFromDatabases = useCallback(
+    async (companyId: string, verifiedGoogleUser?: User | null) => {
+      const seedFallback =
+        companyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE;
+
+      const [srvSettingsRes, supaSettingsRes, fsSettingsRes] = await Promise.allSettled([
+        fetchSystemSettings(),
+        loadSettingsFromSupabase(),
+        verifiedGoogleUser?.emailVerified
+          ? loadSystemSettingsFromFirestore(verifiedGoogleUser)
+          : Promise.resolve(null),
+      ]);
+
+      const srvSettings = srvSettingsRes.status === 'fulfilled' ? srvSettingsRes.value : null;
+      const supaSettings = supaSettingsRes.status === 'fulfilled' ? supaSettingsRes.value : null;
+      const fsSettings = fsSettingsRes.status === 'fulfilled' ? fsSettingsRes.value : null;
+
+      if (srvSettings || supaSettings || fsSettings) {
+        const mergedRemote = pickFresherSettings(supaSettings, fsSettings);
+        const resolvedSettings = pickFresherSettings(
+          srvSettings,
+          supaSettings || fsSettings ? mergedRemote : null
+        );
+        setSavedSettings(resolvedSettings);
+        setDraftSettings(resolvedSettings);
+        try {
+          localStorage.setItem('erp_system_settings_v1', JSON.stringify(resolvedSettings));
+          if (!localStorage.getItem('erp_mfg_lang_v1')) {
+            setLang(resolvedSettings.general.defaultLanguage);
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const [srvStateRes, supaStateRes, fsStateRes] = await Promise.allSettled([
+        fetchCompanyStateFromServer(companyId),
+        loadWorkspaceFromSupabase(companyId),
+        verifiedGoogleUser?.emailVerified
+          ? loadErpWorkspaceFromFirestore(verifiedGoogleUser, seedFallback, companyId)
+          : Promise.resolve(null),
+      ]);
+
+      const srvState = srvStateRes.status === 'fulfilled' ? srvStateRes.value : null;
+      const supaState = supaStateRes.status === 'fulfilled' ? supaStateRes.value : null;
+      const fsState = fsStateRes.status === 'fulfilled' ? fsStateRes.value : null;
+
+      const remoteCandidate = pickFresherCompanyState(supaState, fsState, companyId);
+      const bestState = pickFresherCompanyState(srvState, remoteCandidate, companyId);
+
+      if (bestState && activeCompanyRef.current === companyId) {
+        stateRef.current = bestState;
+        setState(bestState);
+        const storageKey =
+          companyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(bestState));
+        } catch {
+          // ignore
+        }
+      }
+      isHydratedRef.current = true;
+    },
+    []
+  );
+
   // Load initial server settings, auth status, and company data
   useEffect(() => {
     void fetchAuthStatus(null)
@@ -217,32 +316,7 @@ export default function App() {
       })
       .catch(() => undefined);
 
-    void fetchSystemSettings()
-      .then((srvSettings) => {
-        setSavedSettings(srvSettings);
-        setDraftSettings(srvSettings);
-        try {
-          if (!localStorage.getItem('erp_mfg_lang_v1')) {
-            setLang(srvSettings.general.defaultLanguage);
-          }
-        } catch {
-          // ignore
-        }
-      })
-      .catch(() => undefined);
-
-    void loadWorkspaceFromSupabase(activeCompanyId)
-      .then((supabaseState) => {
-        if (supabaseState) {
-          setState(supabaseState);
-          return;
-        }
-        return fetchCompanyStateFromServer(activeCompanyId);
-      })
-      .then((srvState) => {
-        if (srvState && typeof srvState === 'object') setState(srvState);
-      })
-      .catch(() => undefined);
+    void hydrateFromDatabases(activeCompanyId, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -326,25 +400,86 @@ export default function App() {
     }
   }, [propagatedFinancials]);
 
-  const handleLockToViewMode = useCallback(async (reason?: string) => {
-    const token = adminToken;
-    setRole('Viewer');
-    setAdminToken(null);
-    setSessionExpiresAt(null);
-    setIsPreviewActive(false);
-    setDraftSettings(savedSettings);
-    if (activeTab === 'admin_panel') {
-      setActiveTab('dashboard');
+  const persistSettingsToDatabases = useCallback(
+    async (
+      token: string,
+      next: SystemSettings,
+      options?: { silent?: boolean; resetToDefaults?: boolean }
+    ): Promise<SystemSettings> => {
+      const saved = options?.resetToDefaults
+        ? await resetSystemSettings(token)
+        : await saveSystemSettings(token, next);
+      setSavedSettings(saved);
+      setDraftSettings(saved);
+      try {
+        localStorage.setItem('erp_system_settings_v1', JSON.stringify(saved));
+      } catch {
+        // ignore
+      }
+      void syncSettingsToSupabase(saved).catch(() => undefined);
+      if (googleUser?.emailVerified) {
+        void saveSystemSettingsToFirestore(googleUser, saved).catch(() => undefined);
+      }
+      if (!options?.silent && saved.notifications.enableSoundChime) {
+        playSubtleChime();
+      }
+      return saved;
+    },
+    [googleUser]
+  );
+
+  const handleLockToViewMode = useCallback(
+    async (reason?: string) => {
+      if (autoSaveTimerRef.current) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      const token = adminToken;
+      if (token && !reason && !areSettingsEquivalent(draftSettings, savedSettings)) {
+        await persistSettingsToDatabases(token, draftSettings, { silent: true }).catch(() => undefined);
+      }
+      setRole('Viewer');
+      setAdminToken(null);
+      setSessionExpiresAt(null);
+      setIsPreviewActive(false);
+      setDraftSettings((prev) => (reason ? savedSettings : prev));
+      if (activeTab === 'admin_panel') {
+        setActiveTab('dashboard');
+      }
+      if (token) {
+        await logoutAdmin(token).catch(() => undefined);
+      }
+      if (reason) {
+        showNotify(reason, 'error');
+      } else {
+        showNotify('All changes saved. Returned to View Only Mode.', 'success');
+      }
+    },
+    [adminToken, activeTab, draftSettings, savedSettings, persistSettingsToDatabases, showNotify]
+  );
+
+  // Automatic debounced save of Admin Panel customizations across Backend, Supabase & Firestore
+  useEffect(() => {
+    if (role !== 'Admin' || !adminToken) return;
+    if (areSettingsEquivalent(draftSettings, savedSettings)) return;
+
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
     }
-    if (token) {
-      await logoutAdmin(token).catch(() => undefined);
-    }
-    if (reason) {
-      showNotify(reason, 'error');
-    } else {
-      showNotify('Returned to View Only Mode.', 'success');
-    }
-  }, [adminToken, activeTab, savedSettings, showNotify]);
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      setIsAutoSavingSettings(true);
+      void persistSettingsToDatabases(adminToken, draftSettings, { silent: true })
+        .catch(() => undefined)
+        .finally(() => setIsAutoSavingSettings(false));
+    }, 650);
+
+    return () => {
+      if (autoSaveTimerRef.current) {
+        window.clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, [role, adminToken, draftSettings, savedSettings, persistSettingsToDatabases]);
 
   // Automatic Admin Session Timeout Check & Activity Refresh
   useEffect(() => {
@@ -370,37 +505,55 @@ export default function App() {
   }, [role, adminToken, sessionExpiresAt, handleLockToViewMode]);
 
   const handleCompanyChange = (companyId: string) => {
-    const currentKey =
-      activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+    if (isStateMatchingCompany(stateRef.current, activeCompanyId)) {
+      const currentKey =
+        activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+      try {
+        localStorage.setItem(currentKey, JSON.stringify(stateRef.current));
+      } catch {
+        // ignore
+      }
+    }
     try {
-      localStorage.setItem(currentKey, JSON.stringify(state));
       localStorage.setItem('erp_active_company_v1', companyId);
     } catch {
       // ignore
     }
+
+    activeCompanyRef.current = companyId;
     setActiveCompanyId(companyId);
 
-    void fetchCompanyStateFromServer(companyId)
-      .then((srvState) => {
-        setState(srvState);
-      })
-      .catch(() => {
-        const targetKey =
-          companyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
-        try {
-          const saved = localStorage.getItem(targetKey);
-          if (saved) {
-            setState(JSON.parse(saved) as ERPState);
-            return;
-          }
-        } catch {
-          // ignore
+    const targetKey =
+      companyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+    const fallback =
+      companyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE;
+    try {
+      const cached = localStorage.getItem(targetKey);
+      if (cached) {
+        const parsed = JSON.parse(cached) as ERPState;
+        if (isStateMatchingCompany(parsed, companyId)) {
+          const normalized = normalizeCompanyState(parsed, companyId);
+          stateRef.current = normalized;
+          setState(normalized);
+        } else {
+          stateRef.current = fallback;
+          setState(fallback);
         }
-        setState(companyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE);
-      });
+      } else {
+        stateRef.current = fallback;
+        setState(fallback);
+      }
+    } catch {
+      stateRef.current = fallback;
+      setState(fallback);
+    }
+
+    void hydrateFromDatabases(companyId, googleUser);
   };
 
   useEffect(() => {
+    if (!isHydratedRef.current) return;
+    if (!isStateMatchingCompany(state, activeCompanyId)) return;
     const storageKey =
       activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
     try {
@@ -408,7 +561,6 @@ export default function App() {
     } catch {
       // ignore
     }
-    void syncWorkspaceToSupabase(activeCompanyId, state).catch(() => undefined);
   }, [state, activeCompanyId]);
 
   useEffect(() => {
@@ -427,9 +579,23 @@ export default function App() {
         setGoogleUser(user);
         setAccessToken(token);
         if (user.emailVerified) {
-          void loadErpWorkspaceFromFirestore(user, initial)
-            .then((cloudState) => {
-              if (cloudState) setState(cloudState);
+          void Promise.all([
+            loadErpWorkspaceFromFirestore(user, initial, activeCompanyId),
+            loadSystemSettingsFromFirestore(user),
+          ])
+            .then(([cloudState, cloudSettings]) => {
+              if (cloudState && activeCompanyRef.current === activeCompanyId) {
+                const resolved = pickFresherCompanyState(stateRef.current, cloudState, activeCompanyId);
+                if (resolved) {
+                  stateRef.current = resolved;
+                  setState(resolved);
+                }
+              }
+              if (cloudSettings) {
+                const merged = pickFresherSettings(savedSettings, cloudSettings);
+                setSavedSettings(merged);
+                setDraftSettings(merged);
+              }
             })
             .catch(() => undefined);
         }
@@ -439,29 +605,47 @@ export default function App() {
       }
     );
     return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCompanyId]);
 
-  // Persist Admin-authorized company state mutations to server backend
+  // Persist Admin-authorized company state mutations to Backend DB + Supabase + localStorage
   const commitAdminState = useCallback(
     (updater: (prev: ERPState) => ERPState) => {
       if (role !== 'Admin' || !adminToken) {
         showNotify('View Only Mode: Admin authentication is required to modify records.', 'error');
         return;
       }
-      setState((prev) => {
-        const next = updater(prev);
-        void saveCompanyStateToServer(adminToken, activeCompanyId, next).catch((err) => {
-          const msg = err instanceof Error ? err.message : 'Server sync failed.';
-          if (msg.toLowerCase().includes('authentication')) {
-            void handleLockToViewMode('Admin session expired.');
-          } else {
-            showNotify(msg, 'error');
-          }
-        });
-        return next;
+      const targetCompanyId = activeCompanyRef.current;
+      const nowIso = new Date().toISOString();
+      const computed = normalizeCompanyState(
+        {
+          ...updater(stateRef.current),
+          updatedAt: nowIso,
+        },
+        targetCompanyId
+      );
+      stateRef.current = computed;
+      setState(computed);
+
+      const storageKey =
+        targetCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(computed));
+      } catch {
+        // ignore
+      }
+
+      void saveCompanyStateToServer(adminToken, targetCompanyId, computed).catch((err) => {
+        const msg = err instanceof Error ? err.message : 'Server sync failed.';
+        if (msg.toLowerCase().includes('authentication')) {
+          void handleLockToViewMode('Admin session expired.');
+        } else {
+          showNotify(msg, 'error');
+        }
       });
+      void syncWorkspaceToSupabase(targetCompanyId, computed).catch(() => undefined);
     },
-    [role, adminToken, activeCompanyId, handleLockToViewMode, showNotify]
+    [role, adminToken, handleLockToViewMode, showNotify]
   );
 
   // Sync guards to Firestore only in Admin mode
@@ -484,13 +668,16 @@ export default function App() {
       kind,
       id,
       status,
-      payload as Record<string, unknown>
+      payload as Record<string, unknown>,
+      activeCompanyRef.current
     ).catch(() => undefined);
   };
 
   const removeSingleRecord = (id: string) => {
     if (role !== 'Admin' || !googleUser?.emailVerified) return;
-    void deleteErpRecordFromFirestore(googleUser, id).catch(() => undefined);
+    void deleteErpRecordFromFirestore(googleUser, id, activeCompanyRef.current).catch(
+      () => undefined
+    );
   };
 
   // Google Sheets / Cloud Handlers (strictly Admin-guarded for writes)
@@ -508,13 +695,41 @@ export default function App() {
       setAccessToken(res.accessToken);
       let cloudMsg = '';
       if (res.user.emailVerified) {
-        const cloudState = await loadErpWorkspaceFromFirestore(res.user, state);
+        const companyId = activeCompanyRef.current;
+        const [cloudState, cloudSettings] = await Promise.all([
+          loadErpWorkspaceFromFirestore(res.user, stateRef.current, companyId),
+          loadSystemSettingsFromFirestore(res.user),
+        ]);
         if (cloudState) {
-          setState(cloudState);
-          cloudMsg = ' Loaded saved cloud database records.';
+          const resolved = pickFresherCompanyState(stateRef.current, cloudState, companyId);
+          if (resolved) {
+            stateRef.current = resolved;
+            setState(resolved);
+            if (adminToken) {
+              void saveCompanyStateToServer(adminToken, companyId, resolved).catch(() => undefined);
+            }
+          }
+          cloudMsg = ' Loaded & merged cloud database records.';
         } else {
-          const syncedCount = await syncFullWorkspaceToFirestore(res.user, state);
+          const syncedCount = await syncFullWorkspaceToFirestore(
+            res.user,
+            stateRef.current,
+            companyId
+          );
           cloudMsg = ` Synced ${syncedCount} records to cloud database.`;
+        }
+
+        if (cloudSettings) {
+          const mergedSettings = pickFresherSettings(savedSettings, cloudSettings);
+          setSavedSettings(mergedSettings);
+          setDraftSettings(mergedSettings);
+          if (adminToken) {
+            void persistSettingsToDatabases(adminToken, mergedSettings, { silent: true }).catch(
+              () => undefined
+            );
+          }
+        } else {
+          await saveSystemSettingsToFirestore(res.user, savedSettings);
         }
       }
       const list = await listErpSpreadsheets(res.accessToken);
@@ -555,7 +770,7 @@ export default function App() {
     setSyncError('');
     setSyncMessage('');
     try {
-      const created = await createErpSpreadsheet(accessToken, title, state);
+      const created = await createErpSpreadsheet(accessToken, title, stateRef.current);
       setSpreadsheetId(created.spreadsheetId);
       setSpreadsheetTitle(title);
       await handleRefreshSpreadsheets();
@@ -581,7 +796,7 @@ export default function App() {
     setSyncError('');
     setSyncMessage('');
     try {
-      await pushErpStateToSheet(accessToken, spreadsheetId, state);
+      await pushErpStateToSheet(accessToken, spreadsheetId, stateRef.current);
       setSyncMessage('All ERP tables pushed to Google Sheets successfully.');
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : 'Failed to push data to Google Sheets.');
@@ -596,8 +811,15 @@ export default function App() {
     setSyncError('');
     setSyncMessage('');
     try {
-      const pulled = await pullErpStateFromSheet(accessToken, spreadsheetId, state);
+      const pulled = await pullErpStateFromSheet(accessToken, spreadsheetId, stateRef.current);
       commitAdminState(() => pulled.state);
+      if (googleUser?.emailVerified) {
+        await syncFullWorkspaceToFirestore(
+          googleUser,
+          pulled.state,
+          activeCompanyRef.current
+        );
+      }
       setSpreadsheetTitle(pulled.title);
       setSyncMessage(`Loaded live ERP records from "${pulled.title}".`);
     } catch (err) {
@@ -613,8 +835,11 @@ export default function App() {
     setSyncError('');
     setSyncMessage('');
     try {
-      const count = await syncFullWorkspaceToFirestore(googleUser, state);
-      setSyncMessage(`Synced ${count} ERP records to cloud database.`);
+      const [count] = await Promise.all([
+        syncFullWorkspaceToFirestore(googleUser, stateRef.current, activeCompanyRef.current),
+        saveSystemSettingsToFirestore(googleUser, savedSettings),
+      ]);
+      setSyncMessage(`Synced ${count} ERP records & settings to cloud database.`);
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : 'Failed to sync to cloud database.');
     } finally {
@@ -665,7 +890,14 @@ export default function App() {
     removeSingleRecord(id);
   };
 
-  const addCategory = (category: string, subcategory: string) =>
+  const syncWorkspaceMetaToFirestore = () => {
+    if (role !== 'Admin' || !googleUser?.emailVerified) return;
+    void ensureUserWorkspace(googleUser, stateRef.current, activeCompanyRef.current).catch(
+      () => undefined
+    );
+  };
+
+  const addCategory = (category: string, subcategory: string) => {
     commitAdminState((prev) => {
       const existing = prev.productCategories[category] || [];
       const merged = existing.includes(subcategory) ? existing : [...existing, subcategory];
@@ -674,8 +906,10 @@ export default function App() {
         productCategories: { ...prev.productCategories, [category]: merged },
       };
     });
+    syncWorkspaceMetaToFirestore();
+  };
 
-  const deleteProductCategory = (category: string, subcategory?: string) =>
+  const deleteProductCategory = (category: string, subcategory?: string) => {
     commitAdminState((prev) => {
       const nextCats = { ...prev.productCategories };
       if (!subcategory) {
@@ -685,38 +919,52 @@ export default function App() {
       }
       return { ...prev, productCategories: nextCats };
     });
+    syncWorkspaceMetaToFirestore();
+  };
 
-  const addRawMaterialCategory = (category: string) =>
+  const addRawMaterialCategory = (category: string) => {
     commitAdminState((prev) => ({
       ...prev,
       rawMaterialCategories: prev.rawMaterialCategories.includes(category)
         ? prev.rawMaterialCategories
         : [...prev.rawMaterialCategories, category],
     }));
+    syncWorkspaceMetaToFirestore();
+  };
 
-  const addWarehouse = (name: string) =>
+  const addWarehouse = (name: string) => {
     commitAdminState((prev) => ({
       ...prev,
       warehouses: prev.warehouses.includes(name) ? prev.warehouses : [...prev.warehouses, name],
     }));
+    syncWorkspaceMetaToFirestore();
+  };
 
   const renameWarehouse = (oldName: string, newName: string) => {
     if (role !== 'Admin') return;
-    const res = applyRenameWarehouse(state, oldName, newName);
+    const res = applyRenameWarehouse(stateRef.current, oldName, newName);
     if (res.error) return;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
   };
 
   const removeWarehouse = (targetName: string) => {
     if (role !== 'Admin') return;
-    const res = applyRemoveWarehouse(state, targetName);
+    const res = applyRemoveWarehouse(stateRef.current, targetName);
     if (res.error) return;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
   };
 
@@ -748,11 +996,15 @@ export default function App() {
 
   const quickRestockFromAlert = (input: QuickRestockInput): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
-    const res = applyQuickRestockPurchase(state, input);
+    const res = applyQuickRestockPurchase(stateRef.current, input);
     if (res.error) return res.error;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
     return null;
   };
@@ -775,15 +1027,23 @@ export default function App() {
     removeSingleRecord(id);
   };
 
-  const syncBomCostToProduct = (productId: string, unitCost: number) =>
+  const syncBomCostToProduct = (productId: string, unitCost: number) => {
+    let updatedProduct: Product | null = null;
     commitAdminState((prev) => ({
       ...prev,
-      products: prev.products.map((p) =>
-        p.id === productId
-          ? { ...p, productionCost: unitCost, updatedAt: new Date().toISOString() }
-          : p
-      ),
+      products: prev.products.map((p) => {
+        if (p.id === productId) {
+          updatedProduct = { ...p, productionCost: unitCost, updatedAt: new Date().toISOString() };
+          return updatedProduct;
+        }
+        return p;
+      }),
     }));
+    if (updatedProduct) {
+      const target = updatedProduct as Product;
+      syncSingleRecord('product', target.id, target.status, target);
+    }
+  };
 
   const updateProductionOrder = (order: ProductionOrder) => {
     commitAdminState((prev) => ({
@@ -800,11 +1060,15 @@ export default function App() {
 
   const startProductionOrder = (orderId: string): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
-    const res = applyStartProduction(state, orderId);
+    const res = applyStartProduction(stateRef.current, orderId);
     if (res.error) return res.error;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
     return null;
   };
@@ -816,23 +1080,33 @@ export default function App() {
     completedDate: string
   ): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
-    const res = applyCompleteProduction(state, orderId, actualProducedQty, wastageQty, completedDate);
+    const res = applyCompleteProduction(
+      stateRef.current,
+      orderId,
+      actualProducedQty,
+      wastageQty,
+      completedDate
+    );
     if (res.error) return res.error;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
     return null;
   };
 
   const cancelProductionOrder = (orderId: string) => {
+    const existing = stateRef.current.productionOrders.find((o) => o.id === orderId);
     commitAdminState((prev) => ({
       ...prev,
       productionOrders: prev.productionOrders.map((o) =>
         o.id === orderId ? { ...o, status: 'Cancelled' } : o
       ),
     }));
-    const existing = state.productionOrders.find((o) => o.id === orderId);
     if (existing) {
       syncSingleRecord('production_order', existing.id, 'Cancelled', {
         ...existing,
@@ -860,19 +1134,20 @@ export default function App() {
     }
   ): string => {
     if (role !== 'Admin') return '';
+    const current = stateRef.current;
     const nowIso = new Date().toISOString();
-    const warehouse = draft.warehouse || state.warehouses[0] || MAIN_WAREHOUSE_NAME;
+    const warehouse = draft.warehouse || current.warehouses[0] || MAIN_WAREHOUSE_NAME;
     if (pool === 'raw_material') {
       const id = `rm-custom-${Date.now()}`;
       const code = generateNextCode(
         'RM-',
-        state.rawMaterials.map((r) => r.code)
+        current.rawMaterials.map((r) => r.code)
       );
       const rm: RawMaterial = {
         id,
         code,
         name: draft.name.trim(),
-        category: state.rawMaterialCategories[0] || 'Custom Materials',
+        category: current.rawMaterialCategories[0] || 'Custom Materials',
         description: 'Added via transaction quick entry',
         unit: draft.unit.trim() || 'PCS',
         minStock: 10,
@@ -895,10 +1170,10 @@ export default function App() {
     const id = `prd-custom-${Date.now()}`;
     const code = generateNextCode(
       'PRD-',
-      state.products.map((p) => p.code)
+      current.products.map((p) => p.code)
     );
-    const firstCat = Object.keys(state.productCategories)[0] || 'Custom Products';
-    const firstSub = state.productCategories[firstCat]?.[0] || 'Standard';
+    const firstCat = Object.keys(current.productCategories)[0] || 'Custom Products';
+    const firstSub = current.productCategories[firstCat]?.[0] || 'Standard';
     const prod: Product = {
       id,
       productId: code,
@@ -928,22 +1203,30 @@ export default function App() {
 
   const recordTransaction = (tx: StockTransaction): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
-    const res = applyRecordTransaction(state, tx);
+    const res = applyRecordTransaction(stateRef.current, tx);
     if (res.error) return res.error;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
     return null;
   };
 
   const updateTransaction = (tx: StockTransaction): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
-    const res = applyUpdateTransaction(state, tx);
+    const res = applyUpdateTransaction(stateRef.current, tx);
     if (res.error) return res.error;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
     return null;
   };
@@ -953,7 +1236,7 @@ export default function App() {
     addPayment?: { date: string; amount: number; note?: string }
   ) => {
     if (role !== 'Admin') return;
-    const existing = state.transactions.find((tx) => tx.id === txId);
+    const existing = stateRef.current.transactions.find((tx) => tx.id === txId);
     if (!existing) return;
 
     let updatedTx: StockTransaction;
@@ -1016,7 +1299,7 @@ export default function App() {
 
   const updateExpense = (exp: ExpenseRecord): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
-    const res = applyUpdateExpense(state, exp);
+    const res = applyUpdateExpense(stateRef.current, exp);
     if (res.error) return res.error;
     commitAdminState(() => res.nextState);
     syncSingleRecord('expense', exp.id, exp.status, exp);
@@ -1030,29 +1313,39 @@ export default function App() {
 
   const transferStock = (input: WarehouseTransferInput): string | null => {
     if (role !== 'Admin') return 'Admin Mode required.';
-    const res = applyWarehouseTransfer(state, input);
+    const res = applyWarehouseTransfer(stateRef.current, input);
     if (res.error) return res.error;
     commitAdminState(() => res.nextState);
     if (googleUser?.emailVerified) {
-      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+      void syncFullWorkspaceToFirestore(
+        googleUser,
+        res.nextState,
+        activeCompanyRef.current
+      ).catch(() => undefined);
     }
     return null;
   };
 
   const resetWorkspace = () => {
     if (role !== 'Admin') return;
-    const initial = activeCompanyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE;
+    const companyId = activeCompanyRef.current;
+    const initial = companyId === 'tone-2-intl' ? INITIAL_COMPANY_B_STATE : INITIAL_COMPANY_A_STATE;
     const storageKey =
-      activeCompanyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
+      companyId === 'tone-2-intl' ? 'erp_state_tone_2_intl_v1' : 'erp_state_tone_intl_v1';
     localStorage.removeItem(storageKey);
     commitAdminState(() => initial);
+    if (googleUser?.emailVerified) {
+      void syncFullWorkspaceToFirestore(googleUser, initial, companyId).catch(() => undefined);
+    }
     showNotify('Restored active company demo dataset.', 'success');
   };
 
   const clearWorkspace = () => {
     if (role !== 'Admin') return;
-    commitAdminState((prev) => ({
-      ...prev,
+    const companyId = activeCompanyRef.current;
+    const cleared: ERPState = {
+      ...stateRef.current,
+      companyId,
       rawMaterials: [],
       products: [],
       boms: [],
@@ -1060,20 +1353,28 @@ export default function App() {
       transactions: [],
       expenses: [],
       customLowStockAlerts: [],
-    }));
+    };
+    commitAdminState(() => cleared);
+    if (googleUser?.emailVerified) {
+      void syncFullWorkspaceToFirestore(googleUser, cleared, companyId).catch(() => undefined);
+    }
     showNotify('Active company workspace cleared to ৳ 0.00.', 'success');
   };
 
   // Admin Settings Handlers
   const handleSaveSettings = async (next: SystemSettings) => {
     if (role !== 'Admin' || !adminToken) return;
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
     try {
-      const saved = await saveSystemSettings(adminToken, next);
-      setSavedSettings(saved);
-      setDraftSettings(saved);
-      setIsPreviewActive(false);
-      if (saved.notifications.enableSoundChime) playSubtleChime();
-      showNotify('System & UI customization saved permanently.', 'success');
+      const prevDefaultLang = savedSettings.general.defaultLanguage;
+      const saved = await persistSettingsToDatabases(adminToken, next);
+      if (saved.general.defaultLanguage !== prevDefaultLang) {
+        setLang(saved.general.defaultLanguage);
+      }
+      showNotify('All customization & workspace settings saved & synchronized.', 'success');
     } catch (err) {
       showNotify(err instanceof Error ? err.message : 'Unable to save settings.', 'error');
     }
@@ -1081,11 +1382,15 @@ export default function App() {
 
   const handleResetSettings = async () => {
     if (role !== 'Admin' || !adminToken) return;
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
     try {
-      const reset = await resetSystemSettings(adminToken);
-      setSavedSettings(reset);
-      setDraftSettings(reset);
-      setIsPreviewActive(false);
+      const reset = await persistSettingsToDatabases(adminToken, draftSettings, {
+        resetToDefaults: true,
+      });
+      setLang(reset.general.defaultLanguage);
       showNotify('All system settings restored to factory defaults.', 'success');
     } catch (err) {
       showNotify(err instanceof Error ? err.message : 'Reset failed.', 'error');
@@ -1097,12 +1402,89 @@ export default function App() {
     const updated: SystemSettings = {
       ...savedSettings,
       appearance: { ...savedSettings.appearance, themeMode: nextMode },
+      updatedAt: new Date().toISOString(),
     };
     setSavedSettings(updated);
     setDraftSettings(updated);
-    if (role === 'Admin' && adminToken) {
-      await saveSystemSettings(adminToken, updated).catch(() => undefined);
+    try {
+      localStorage.setItem('erp_system_settings_v1', JSON.stringify(updated));
+    } catch {
+      // ignore
     }
+    if (role === 'Admin' && adminToken) {
+      await persistSettingsToDatabases(adminToken, updated, { silent: true }).catch(() => undefined);
+    }
+  };
+
+  const handleSyncAllDatabases = async (): Promise<{
+    syncedAt: string;
+    supabaseConnected: boolean;
+    supabaseStatus: string;
+    supabaseError?: string;
+    firestoreSynced: boolean;
+  }> => {
+    if (role !== 'Admin' || !adminToken) {
+      throw new Error('Admin Mode is required to synchronize all databases.');
+    }
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+
+    const activeId = activeCompanyRef.current;
+    const synced = await syncAllToServer(adminToken, {
+      settings: draftSettings,
+      companies: {
+        [activeId]: stateRef.current,
+      } as Partial<Record<'tone-intl' | 'tone-2-intl', ERPState>>,
+    });
+
+    setSavedSettings(synced.settings);
+    setDraftSettings(synced.settings);
+    try {
+      localStorage.setItem('erp_system_settings_v1', JSON.stringify(synced.settings));
+      localStorage.setItem('erp_state_tone_intl_v1', JSON.stringify(synced.companies['tone-intl']));
+      localStorage.setItem('erp_state_tone_2_intl_v1', JSON.stringify(synced.companies['tone-2-intl']));
+    } catch {
+      // ignore
+    }
+
+    const activeSyncedState =
+      activeId === 'tone-2-intl'
+        ? synced.companies['tone-2-intl']
+        : synced.companies['tone-intl'];
+    if (activeSyncedState) {
+      stateRef.current = activeSyncedState;
+      setState(activeSyncedState);
+    }
+
+    const supaRes = await syncAllToSupabase(synced.settings, synced.companies);
+
+    let firestoreSynced = false;
+    if (googleUser?.emailVerified) {
+      try {
+        await Promise.all([
+          saveSystemSettingsToFirestore(googleUser, synced.settings),
+          syncFullWorkspaceToFirestore(googleUser, synced.companies['tone-intl'], 'tone-intl'),
+          syncFullWorkspaceToFirestore(googleUser, synced.companies['tone-2-intl'], 'tone-2-intl'),
+        ]);
+        firestoreSynced = true;
+      } catch {
+        firestoreSynced = false;
+      }
+    }
+
+    if (synced.settings.notifications.enableSoundChime) {
+      playSubtleChime();
+    }
+
+    return {
+      syncedAt: synced.syncedAt,
+      supabaseConnected: supaRes.connected,
+      supabaseStatus: supaRes.status,
+      supabaseError: supaRes.error,
+      firestoreSynced,
+    };
   };
 
   const iconStyle = effectiveSettings.appearance.iconStyle;
@@ -1705,10 +2087,12 @@ export default function App() {
                 savedSettings={savedSettings}
                 draftSettings={draftSettings}
                 isPreviewActive={isPreviewActive}
+                isAutoSaving={isAutoSavingSettings}
                 adminToken={adminToken}
                 managedByEnv={authManagedByEnv}
                 sessionExpiresAt={sessionExpiresAt}
                 activeCompanyName={displayCompanyName}
+                googleUserEmail={googleUser?.email || null}
                 onDraftChange={setDraftSettings}
                 onTogglePreview={setIsPreviewActive}
                 onSave={handleSaveSettings}
@@ -1718,15 +2102,57 @@ export default function App() {
                   setIsPreviewActive(false);
                 }}
                 onLogout={() => void handleLockToViewMode()}
+                onSyncAllDatabases={handleSyncAllDatabases}
                 onRestoreBackupData={(companies, restoredSettings) => {
                   if (restoredSettings) {
-                    setSavedSettings(restoredSettings);
-                    setDraftSettings(restoredSettings);
+                    const merged = mergeSystemSettings(restoredSettings);
+                    setSavedSettings(merged);
+                    setDraftSettings(merged);
+                    try {
+                      localStorage.setItem('erp_system_settings_v1', JSON.stringify(merged));
+                    } catch {
+                      // ignore
+                    }
                   }
-                  if (companies[activeCompanyId]) {
-                    setState(companies[activeCompanyId]);
+                  for (const cid of ['tone-intl', 'tone-2-intl'] as const) {
+                    if (companies[cid]) {
+                      const normalized = normalizeCompanyState(companies[cid], cid);
+                      const sk =
+                        cid === 'tone-2-intl'
+                          ? 'erp_state_tone_2_intl_v1'
+                          : 'erp_state_tone_intl_v1';
+                      try {
+                        localStorage.setItem(sk, JSON.stringify(normalized));
+                      } catch {
+                        // ignore
+                      }
+                      if (cid === activeCompanyRef.current) {
+                        stateRef.current = normalized;
+                        setState(normalized);
+                      }
+                    }
                   }
-                  showNotify('Backup data restored across companies.', 'success');
+                  const finalSettings = restoredSettings
+                    ? mergeSystemSettings(restoredSettings)
+                    : savedSettings;
+                  void syncAllToSupabase(finalSettings, companies).catch(() => undefined);
+                  if (googleUser?.emailVerified) {
+                    if (restoredSettings) {
+                      void saveSystemSettingsToFirestore(googleUser, finalSettings).catch(
+                        () => undefined
+                      );
+                    }
+                    for (const cid of ['tone-intl', 'tone-2-intl'] as const) {
+                      if (companies[cid]) {
+                        void syncFullWorkspaceToFirestore(
+                          googleUser,
+                          companies[cid],
+                          cid
+                        ).catch(() => undefined);
+                      }
+                    }
+                  }
+                  showNotify('Backup data restored & synced across all companies.', 'success');
                 }}
                 onResetActiveCompany={resetWorkspace}
                 onClearActiveCompany={clearWorkspace}
@@ -1747,9 +2173,11 @@ export default function App() {
           setAdminToken(token);
           setSessionExpiresAt(expiresAt);
           setRole('Admin');
+          setIsPreviewActive(true);
           setAuthNeedsSetup(false);
           setAuthModalOpen(false);
-          showNotify('Admin Mode unlocked. All administrative controls enabled.', 'success');
+          void hydrateFromDatabases(activeCompanyRef.current, googleUser);
+          showNotify('Admin Mode unlocked. All saved tasks & customizations loaded.', 'success');
         }}
       />
 

@@ -91,6 +91,18 @@
         "status": { "type": "string", "maxLength": 32 }
       },
       "required": ["status"]
+    },
+    "UserSystemSettings": {
+      "title": "UserSystemSettings",
+      "description": "Persisted Admin Panel customization settings synchronized per verified operator.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "settings": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "settings", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -113,6 +125,10 @@
     "/workspaces/{workspaceId}/records/{recordId}": {
       "schema": { "$ref": "#/entities/ErpRecord" },
       "description": "ERP operational records governed by parent workspace ownership."
+    },
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSystemSettings" },
+      "description": "Operator Admin Panel customization and module configuration."
     },
     "/test/{docId}": {
       "schema": { "$ref": "#/entities/ConnectionCheck" },
