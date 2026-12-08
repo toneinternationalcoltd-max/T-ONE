@@ -5,17 +5,16 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
-import { DEFAULT_SYSTEM_SETTINGS } from './src/utils/defaultSettings';
-import { INITIAL_COMPANY_A_STATE, INITIAL_COMPANY_B_STATE } from './src/data/multiCompanySeed';
-import { mergeSystemSettings, normalizeCompanyState } from './src/utils/stateSync';
-import type { ERPState, SystemSettings } from './src/types/erp';
+import { DEFAULT_SYSTEM_SETTINGS } from './src/utils/defaultSettings.ts';
+import { INITIAL_COMPANY_A_STATE, INITIAL_COMPANY_B_STATE } from './src/data/multiCompanySeed.ts';
+import { mergeSystemSettings, normalizeCompanyState } from './src/utils/stateSync.ts';
+import type { ERPState, SystemSettings } from './src/types/erp.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
 const envAdminPasscode = process.env.ADMIN_PASSCODE?.trim() || '';
 
@@ -615,6 +614,7 @@ async function startServer() {
   const server = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

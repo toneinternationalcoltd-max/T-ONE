@@ -1,4 +1,4 @@
-import type { ColorPaletteId, FontFamilyPreset, SystemSettings } from '../types/erp';
+import type { ColorPaletteId, FontFamilyPreset, SystemSettings } from '../types/erp.ts';
 
 export const COLOR_PALETTES: Record<
   ColorPaletteId,

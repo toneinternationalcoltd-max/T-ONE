@@ -1,4 +1,4 @@
-import type { ERPState } from '../types/erp';
+import type { ERPState } from '../types/erp.ts';
 
 export const MAIN_WAREHOUSE_NAME = 'BARPA, RUPGONJ, NARAYANGONJ, DHAKA, BANGLADESH. Main Warehouse';
 

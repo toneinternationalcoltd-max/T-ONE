@@ -1,5 +1,5 @@
-import type { ERPState, SystemSettings } from '../types/erp';
-import { DEFAULT_SYSTEM_SETTINGS } from './defaultSettings';
+import type { ERPState, SystemSettings } from '../types/erp.ts';
+import { DEFAULT_SYSTEM_SETTINGS } from './defaultSettings.ts';
 
 export const SUPABASE_IDEMPOTENT_SQL = `-- Run in Supabase SQL Editor (safe to re-run without policy errors)
 CREATE TABLE IF NOT EXISTS public.erp_workspaces (
