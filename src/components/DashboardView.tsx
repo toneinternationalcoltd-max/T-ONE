@@ -772,13 +772,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {fmtMoney(totalPartyDueAmount)}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('transactions')}
-              className="liquid-drop-glass px-3 py-1.5 text-xs font-semibold"
-            >
-              View Ledger
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onNavigate('sales')}
+                className="liquid-drop-glass px-2.5 py-1.5 text-xs font-semibold"
+              >
+                Sales Bills
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('purchases')}
+                className="liquid-drop-glass px-2.5 py-1.5 text-xs font-semibold"
+              >
+                Purchases
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1121,7 +1130,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   if (topTriggered && onQuickRestockPurchase) {
                     openRestockModal(topTriggered);
                   } else {
-                    onNavigate('transactions');
+                    onNavigate('purchases');
                   }
                 }}
                 className="liquid-drop-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
@@ -1132,11 +1141,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={() => onNavigate('transactions')}
+                onClick={() => onNavigate('purchases')}
                 className="liquid-drop-glass inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 <Download className="h-3.5 w-3.5" />
-                View Ledger
+                View Purchases
               </button>
             )}
           </div>

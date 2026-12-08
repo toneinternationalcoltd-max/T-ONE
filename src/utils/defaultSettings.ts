@@ -71,6 +71,31 @@ export const FONT_PRESETS: Record<
   },
 };
 
+export const DEFAULT_MARKETING_PERSONNEL: string[] = [
+  '01. Md. Rafiqul Islam',
+  '02. Md. Kamrul Hasan',
+  '03. Md. Tariqul Islam',
+  '04. Md. Jahangir Alam',
+  '05. Md. Nasir Uddin',
+  '06. Md. Mahbubur Rahman',
+  '07. Md. Sohel Rana',
+  '08. Md. Habibur Rahman',
+  '09. Md. Aminul Islam',
+  '10. Md. Monirul Islam',
+  '11. Md. Shakil Ahmed',
+  '12. Md. Faruque Hossain',
+  '13. Md. Anwar Hossain',
+  '14. Md. Delwar Hossain',
+  '15. Md. Mizanur Rahman',
+  '16. Md. Ashraful Alam',
+  '17. Md. Nazrul Islam',
+  '18. Md. Shafiqul Islam',
+  '19. Md. Zakir Hossain',
+  '20. Md. Touhidul Islam',
+  '21. Md. Rubel Mia',
+  '22. Md. Imran Hossain',
+];
+
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   general: {
     systemTitle: 'T-ONE International ERP',
@@ -81,6 +106,7 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
     dateFormat: 'DD-MM-YYYY',
     timezone: 'Asia/Dhaka',
     defaultLanguage: 'en',
+    marketingPersonnel: DEFAULT_MARKETING_PERSONNEL,
   },
   appearance: {
     themeMode: 'light',
@@ -106,6 +132,8 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
     showCompanyBadge: true,
     visibleModules: {
       dashboard: true,
+      sales: true,
+      purchases: true,
       raw_materials: true,
       products: true,
       bom: true,

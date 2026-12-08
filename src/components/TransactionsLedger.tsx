@@ -51,7 +51,7 @@ interface TransactionsLedgerProps {
   warehouses: string[];
   lang: Language;
   role: UserRole;
-  onRecordTransaction: (tx: StockTransaction) => void;
+  onRecordTransaction: (tx: StockTransaction) => string | null | void;
   onUpdateTransaction?: (tx: StockTransaction) => string | null;
   onCreateCustomCatalogItem?: (
     pool: 'raw_material' | 'product',
@@ -85,7 +85,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   onTransferStock,
   onAddWarehouse,
 }) => {
-  const [tab, setTab] = useState<'all' | 'purchases' | 'sales' | 'damage' | 'expenses'>('all');
+  const [tab, setTab] = useState<'all' | 'damage' | 'expenses'>('all');
   const [search, setSearch] = useState('');
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [expModalOpen, setExpModalOpen] = useState(false);
@@ -104,8 +104,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [triageResult, setTriageResult] = useState<ErpDecisionResult | null>(null);
   const [triageModalOpen, setTriageModalOpen] = useState(false);
 
-  // Transaction form
-  const [txType, setTxType] = useState<TransactionType>('Purchase');
+  // Transaction form (Stock Movements & Damage/Wastage only)
+  const [txType, setTxType] = useState<TransactionType>('Stock In');
   const [itemType, setItemType] = useState<'raw_material' | 'product'>('raw_material');
   const [useCustomItem, setUseCustomItem] = useState(false);
   const [itemId, setItemId] = useState(rawMaterials[0]?.id || '');
@@ -121,7 +121,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [notes, setNotes] = useState('');
 
   // Expense form
-  const [expCategory, setExpCategory] = useState('Electricity & Power');
+  const [expCategory, setExpCategory] = useState('');
   const [expDesc, setExpDesc] = useState('');
   const [expAmount, setExpAmount] = useState('');
   const [expMethod, setExpMethod] = useState('Bank Transfer');
@@ -174,8 +174,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const filteredTx = useMemo(() => {
     const q = search.trim().toLowerCase();
     return transactions.filter((tx) => {
-      if (tab === 'purchases' && tx.type !== 'Purchase') return false;
-      if (tab === 'sales' && tx.type !== 'Sale') return false;
+      // Sales & Purchases live in their own completely separate modules
+      if (tx.type === 'Purchase' || tx.type === 'Sale') return false;
       if (tab === 'damage' && tx.type !== 'Damage' && tx.type !== 'Wastage') return false;
       if (!q) return true;
       return (
@@ -204,7 +204,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     if (!canWrite) return;
     setEditingTx(null);
     setTxType(defaultType);
-    const isRaw = defaultType === 'Purchase';
+    const isRaw = rawMaterials.length > 0;
     const nextPool = isRaw ? 'raw_material' : 'product';
     setItemType(nextPool);
     const firstItem = isRaw ? rawMaterials[0] : products[0];
@@ -254,7 +254,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const openExpCreateModal = () => {
     if (!canWrite) return;
     setEditingExp(null);
-    setExpCategory('Electricity & Power');
+    setExpCategory('');
     setExpDesc('');
     setExpAmount('');
     setExpMethod('Bank Transfer');
@@ -433,13 +433,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       notes: notes.trim(),
     };
 
-    onRecordTransaction(newTx);
+    const recErr = onRecordTransaction(newTx);
+    if (typeof recErr === 'string' && recErr) {
+      setFormError(recErr);
+      return;
+    }
     setTxModalOpen(false);
   };
 
   const handleExpenseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(expAmount);
+    if (!expCategory.trim()) {
+      setFormError('Expense category is required.');
+      return;
+    }
     if (!expDesc.trim() || !Number.isFinite(amt) || amt <= 0) {
       setFormError('Description and positive amount are required.');
       return;
@@ -448,7 +456,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       const err = onUpdateExpense({
         ...editingExp,
         date: expDate,
-        category: expCategory,
+        category: expCategory.trim(),
         description: expDesc.trim(),
         amount: amt,
         paymentMethod: expMethod,
@@ -464,12 +472,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       id: `exp-${Date.now()}`,
       refNumber: generateNextCode('EXP-', expenses.map((ex) => ex.refNumber)),
       date: expDate,
-      category: expCategory,
+      category: expCategory.trim(),
       description: expDesc.trim(),
       amount: amt,
       paymentMethod: expMethod,
       status: 'Paid',
     });
+    setExpCategory('');
     setExpDesc('');
     setExpAmount('');
     setExpModalOpen(false);
@@ -582,9 +591,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
             <div className="liquid-glass-subsurface flex items-center gap-1 p-1">
               {(
                 [
-                  ['all', 'All Movements'],
-                  ['purchases', 'Purchases & Payables'],
-                  ['sales', 'Sales & Receivables'],
+                  ['all', 'Stock Movements'],
                   ['damage', 'Damage & Wastage'],
                   ['expenses', 'Operating Expenses'],
                 ] as const
@@ -654,26 +661,17 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
             {canWrite && (
               <button
                 type="button"
-                onClick={() => openTxModal('Purchase')}
+                onClick={() => openTxModal('Stock In')}
                 className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
               >
-                <Plus className="h-3.5 w-3.5 inline mr-1" /> New Purchase
-              </button>
-            )}
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => openTxModal('Sale')}
-                className="liquid-drop-primary px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5 inline mr-1" /> New Sale
+                <Plus className="h-3.5 w-3.5 inline mr-1" /> Stock Movement
               </button>
             )}
             {canWrite && (
               <button
                 type="button"
                 onClick={openExpCreateModal}
-                className="liquid-drop-glass px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
+                className="liquid-drop-primary px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5 inline mr-1" /> {t(lang, 'recordExpense')}
               </button>
@@ -1046,8 +1044,6 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     }}
                     className="liquid-input mt-1 w-full px-2.5 py-2 text-xs"
                   >
-                    <option value="Purchase">Purchase (Stock In)</option>
-                    <option value="Sale">Sale (Stock Out)</option>
                     <option value="Stock In">Manual Stock In</option>
                     <option value="Stock Out">Manual Stock Out</option>
                     <option value="Damage">Stock Damage</option>
@@ -1243,7 +1239,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="tx-party" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
-                    Supplier / Customer
+                    Department / Source / Reason
                   </label>
                   <input
                     id="tx-party"
@@ -1583,21 +1579,50 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               )}
               <div>
                 <label htmlFor="exp-cat" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
-                  Expense Category
+                  Expense Category * (Enter Manually or Pick Suggestion)
                 </label>
-                <select
+                <input
                   id="exp-cat"
+                  type="text"
+                  required
+                  list="expense-category-presets"
                   value={expCategory}
                   onChange={(e) => setExpCategory(e.target.value)}
+                  placeholder="Type custom expense category (e.g. Factory Rent, Tea & Utility...)"
                   className="liquid-input mt-1 w-full px-3 py-2 text-xs"
-                >
-                  <option>Electricity &amp; Power</option>
-                  <option>Labor &amp; Payroll</option>
-                  <option>Factory Rent</option>
-                  <option>Maintenance</option>
-                  <option>Logistics</option>
-                  <option>Packaging &amp; Misc</option>
-                </select>
+                />
+                <datalist id="expense-category-presets">
+                  <option value="Electricity & Power" />
+                  <option value="Labor & Payroll" />
+                  <option value="Factory Rent" />
+                  <option value="Maintenance" />
+                  <option value="Logistics" />
+                  <option value="Packaging & Misc" />
+                  <option value="Marketing & TA/DA" />
+                  <option value="Transport & Fuel" />
+                </datalist>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {[
+                    'Electricity & Power',
+                    'Labor & Payroll',
+                    'Factory Rent',
+                    'Maintenance',
+                    'Logistics',
+                    'Packaging & Misc',
+                    'Marketing & TA/DA',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setExpCategory(preset)}
+                      className={`px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                        expCategory === preset ? 'liquid-drop-tab-active' : 'liquid-drop-tab'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <label htmlFor="exp-desc" className="block text-xs font-medium text-slate-700 dark:text-slate-200">

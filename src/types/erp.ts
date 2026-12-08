@@ -13,6 +13,8 @@ export type DateFilterPreset =
 
 export type NavigationTab =
   | 'dashboard'
+  | 'sales'
+  | 'purchases'
   | 'raw_materials'
   | 'products'
   | 'bom'
@@ -39,6 +41,7 @@ export interface SystemSettings {
     dateFormat: 'DD-MM-YYYY' | 'YYYY-MM-DD';
     timezone: string;
     defaultLanguage: Language;
+    marketingPersonnel: string[];
   };
   appearance: {
     themeMode: ThemeMode;
@@ -201,9 +204,26 @@ export type TransactionType =
   | 'Production Issue'
   | 'Production Output';
 
+export type SalesBillPrefix = 'C' | 'D' | 'L' | 'H' | 'P';
+
+export interface SalesBillLineItem {
+  itemId: string;
+  itemName: string;
+  category?: string;
+  isCustom?: boolean;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  grossAmount?: number;
+  commissionPercent?: number;
+  commissionAmount?: number;
+  total: number;
+}
+
 export interface StockTransaction {
   id: string;
   refNumber: string;
+  billPrefix?: SalesBillPrefix;
   date: string;
   type: TransactionType;
   itemType: 'raw_material' | 'product';
@@ -212,13 +232,19 @@ export interface StockTransaction {
   quantity: number;
   unit: string;
   unitPrice: number;
+  grossAmount?: number;
+  billCommissionPercent?: number;
+  totalCommissionAmount?: number;
+  adjustmentAmount?: number;
+  adjustmentReason?: string;
   totalAmount: number;
   counterparty: string;
   dealerAddress?: string;
   dealerPhone?: string;
+  marketingPerson?: string;
   dealerDoLimit?: number;
   paymentHistory?: Array<{ date: string; amount: number; note?: string }>;
-  itemsList?: Array<{ itemId: string; itemName: string; quantity: number; unit: string; unitPrice: number; total: number }>;
+  itemsList?: SalesBillLineItem[];
   paymentStatus: 'Paid' | 'Partial' | 'Pending';
   paidAmount: number;
   warehouse: string;

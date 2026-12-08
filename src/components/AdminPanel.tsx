@@ -9,6 +9,7 @@ import {
   Lock,
   Moon,
   Palette,
+  Plus,
   RotateCcw,
   Save,
   Settings,
@@ -16,8 +17,10 @@ import {
   Sliders,
   Sparkles,
   Sun,
+  Trash2,
   Type,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -32,7 +35,12 @@ import type {
   SidebarStyleMode,
   SystemSettings,
 } from '../types/erp';
-import { COLOR_PALETTES, DEFAULT_SYSTEM_SETTINGS, FONT_PRESETS } from '../utils/defaultSettings';
+import {
+  COLOR_PALETTES,
+  DEFAULT_MARKETING_PERSONNEL,
+  DEFAULT_SYSTEM_SETTINGS,
+  FONT_PRESETS,
+} from '../utils/defaultSettings';
 import {
   changeAdminPassword,
   exportFullBackup,
@@ -42,6 +50,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 
 type AdminSection =
   | 'general'
+  | 'marketing'
   | 'theme'
   | 'glass'
   | 'navigation'
@@ -72,6 +81,7 @@ interface AdminPanelProps {
 
 const SECTIONS: Array<{ id: AdminSection; label: string; icon: React.ReactNode }> = [
   { id: 'general', label: 'General & Language', icon: <Settings className="h-4 w-4" /> },
+  { id: 'marketing', label: 'Marketing Team', icon: <Users className="h-4 w-4" /> },
   { id: 'theme', label: 'Theme & Palette', icon: <Palette className="h-4 w-4" /> },
   { id: 'glass', label: 'Watercolor & Glass', icon: <Sparkles className="h-4 w-4" /> },
   { id: 'navigation', label: 'Sidebar, Icons & Type', icon: <Type className="h-4 w-4" /> },
@@ -110,6 +120,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+
+  // Marketing team management state
+  const [newMarketingName, setNewMarketingName] = useState('');
+  const marketingPersonnelList =
+    draftSettings.general.marketingPersonnel || DEFAULT_MARKETING_PERSONNEL;
 
   const hasUnsavedChanges = JSON.stringify(draftSettings) !== JSON.stringify(savedSettings);
 
@@ -424,6 +439,132 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     />
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* 1B. Marketing Team Personnel (Configurable Names for Sales Bills) */}
+          {section === 'marketing' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                    Area Marketing Personnel ({marketingPersonnelList.length} Members)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Manage the marketing officer list used in the Dealer Area Marketing dropdown inside Sales &amp; Billing. Add, rename, or remove officers as needed, then click Save Changes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onDraftChange({
+                      ...draftSettings,
+                      general: {
+                        ...draftSettings.general,
+                        marketingPersonnel: [...DEFAULT_MARKETING_PERSONNEL],
+                      },
+                    })
+                  }
+                  className="liquid-drop-glass inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset 22 Defaults
+                </button>
+              </div>
+
+              <div className="liquid-glass-subsurface flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
+                <input
+                  type="text"
+                  aria-label="New marketing person name"
+                  value={newMarketingName}
+                  onChange={(e) => setNewMarketingName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const trimmed = newMarketingName.trim();
+                      if (!trimmed) return;
+                      onDraftChange({
+                        ...draftSettings,
+                        general: {
+                          ...draftSettings.general,
+                          marketingPersonnel: [...marketingPersonnelList, trimmed],
+                        },
+                      });
+                      setNewMarketingName('');
+                    }
+                  }}
+                  placeholder="Type new marketing officer name to add..."
+                  className="liquid-input flex-1 px-3 py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = newMarketingName.trim();
+                    if (!trimmed) {
+                      onNotify('Enter a marketing person name first.', 'error');
+                      return;
+                    }
+                    onDraftChange({
+                      ...draftSettings,
+                      general: {
+                        ...draftSettings.general,
+                        marketingPersonnel: [...marketingPersonnelList, trimmed],
+                      },
+                    });
+                    setNewMarketingName('');
+                  }}
+                  className="liquid-drop-primary inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Officer
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {marketingPersonnelList.map((personName, idx) => (
+                  <div
+                    key={`mkt-${idx}`}
+                    className="liquid-glass-subsurface flex items-center gap-2 px-3 py-2"
+                  >
+                    <span className="font-mono-num w-6 shrink-0 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      #{idx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      aria-label={`Marketing person ${idx + 1} name`}
+                      value={personName}
+                      onChange={(e) => {
+                        const updated = [...marketingPersonnelList];
+                        updated[idx] = e.target.value;
+                        onDraftChange({
+                          ...draftSettings,
+                          general: {
+                            ...draftSettings.general,
+                            marketingPersonnel: updated,
+                          },
+                        });
+                      }}
+                      className="liquid-input min-w-0 flex-1 px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = marketingPersonnelList.filter((_, i) => i !== idx);
+                        onDraftChange({
+                          ...draftSettings,
+                          general: {
+                            ...draftSettings.general,
+                            marketingPersonnel: updated,
+                          },
+                        });
+                      }}
+                      aria-label={`Remove marketing person ${idx + 1}`}
+                      title="Remove marketing officer"
+                      className="liquid-drop-icon p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400 shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -913,11 +1054,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   {(
                     [
                       ['dashboard', 'Executive Dashboard'],
+                      ['sales', 'Sales & Dealer Billing'],
+                      ['purchases', 'Purchases & Buying'],
                       ['raw_materials', 'Raw Materials Inventory'],
                       ['products', 'Finished Product Master'],
                       ['bom', 'Bill of Materials (BOM)'],
                       ['production', 'Production Orders'],
-                      ['transactions', 'Purchase, Sales & Ledger'],
+                      ['transactions', 'Stock Movements & Expenses'],
                       ['sheets_sync', 'Google Sheets & Cloud Sync'],
                     ] as Array<[Exclude<NavigationTab, 'admin_panel'>, string]>
                   ).map(([modKey, label]) => (

@@ -47,8 +47,15 @@ function mergeSettings(partial?: Partial<SystemSettings> | null): SystemSettings
   if (!partial || typeof partial !== 'object') {
     return structuredClone(DEFAULT_SYSTEM_SETTINGS);
   }
+  const incomingMarketing = partial.general?.marketingPersonnel;
   return {
-    general: { ...DEFAULT_SYSTEM_SETTINGS.general, ...(partial.general || {}) },
+    general: {
+      ...DEFAULT_SYSTEM_SETTINGS.general,
+      ...(partial.general || {}),
+      marketingPersonnel: Array.isArray(incomingMarketing)
+        ? incomingMarketing.map((m) => String(m))
+        : [...DEFAULT_SYSTEM_SETTINGS.general.marketingPersonnel],
+    },
     appearance: { ...DEFAULT_SYSTEM_SETTINGS.appearance, ...(partial.appearance || {}) },
     navigation: {
       ...DEFAULT_SYSTEM_SETTINGS.navigation,

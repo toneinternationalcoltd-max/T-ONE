@@ -460,3 +460,131 @@ test('formatBDT respects configurable decimal places', () => {
   assert.equal(formatBDT(12500.75, 2), '৳ 12,500.75');
 });
 
+import {
+  applyRecordTransaction,
+  calculateSalesBillLine,
+  calculateSalesBillTotals,
+  isValidSalesBillNumber,
+} from './erpCalculations';
+import { DEFAULT_MARKETING_PERSONNEL } from './defaultSettings';
+
+test('DEFAULT_MARKETING_PERSONNEL ships with 22 marketing team members', () => {
+  assert.equal(DEFAULT_MARKETING_PERSONNEL.length, 22);
+});
+
+test('Sales bill numbers validate prefixes C, D, L, H, P', () => {
+  assert.equal(isValidSalesBillNumber('C-0001'), true);
+  assert.equal(isValidSalesBillNumber('D-0012'), true);
+  assert.equal(isValidSalesBillNumber('L-0005'), true);
+  assert.equal(isValidSalesBillNumber('H-0003'), true);
+  assert.equal(isValidSalesBillNumber('P-0099'), true);
+  assert.equal(isValidSalesBillNumber('SAL-0001'), false);
+  assert.equal(isValidSalesBillNumber('X-0001'), false);
+});
+
+test('calculateSalesBillLine and calculateSalesBillTotals compute item commissions and manual adjustment accurately', () => {
+  const line1 = calculateSalesBillLine(10, 1000, 5); // gross 10000, comm 500, net 9500
+  assert.equal(line1.grossAmount, 10000);
+  assert.equal(line1.commissionAmount, 500);
+  assert.equal(line1.netAmount, 9500);
+
+  const line2 = calculateSalesBillLine(20, 500, 10); // gross 10000, comm 1000, net 9000
+  assert.equal(line2.grossAmount, 10000);
+  assert.equal(line2.commissionAmount, 1000);
+  assert.equal(line2.netAmount, 9000);
+
+  const billTotals = calculateSalesBillTotals(
+    [
+      { quantity: 10, unitPrice: 1000, commissionPercent: 5 },
+      { quantity: 20, unitPrice: 500, commissionPercent: 10 },
+    ],
+    -500
+  );
+  assert.equal(billTotals.totalQuantity, 30);
+  assert.equal(billTotals.grossTotal, 20000);
+  assert.equal(billTotals.totalCommission, 1500);
+  assert.equal(billTotals.netBeforeAdjustment, 18500);
+  assert.equal(billTotals.adjustmentAmount, -500);
+  assert.equal(billTotals.netPayable, 18000);
+});
+
+test('applyRecordTransaction and applyDeleteTransaction handle multi-item sales bill stock deductions and reversals', () => {
+  const multiState: ERPState = {
+    ...mockState,
+    products: [
+      ...mockState.products,
+      {
+        ...mockState.products[0],
+        id: 'prd-2',
+        productId: 'P-1002',
+        code: 'PRD-0002',
+        name: 'Door Frame - Classic Oak',
+        currentStock: 100,
+      },
+    ],
+  };
+
+  const billTx: ERPState['transactions'][number] = {
+    id: 'tx-multi-1',
+    refNumber: 'C-0001',
+    billPrefix: 'C',
+    date: '2026-12-08',
+    type: 'Sale',
+    itemType: 'product',
+    itemId: 'prd-1',
+    itemName: 'PVC Wall Panel - Warm Oak (+1 more)',
+    quantity: 35,
+    unit: 'PCS',
+    unitPrice: 850,
+    grossAmount: 29750,
+    totalCommissionAmount: 1487.5,
+    adjustmentAmount: -262.5,
+    adjustmentReason: 'Transport rebate',
+    totalAmount: 28000,
+    counterparty: 'Apex Ceiling Traders',
+    dealerAddress: 'Mirpur-10, Dhaka',
+    dealerPhone: '01711-223344',
+    marketingPerson: DEFAULT_MARKETING_PERSONNEL[0],
+    itemsList: [
+      {
+        itemId: 'prd-1',
+        itemName: 'PVC Wall Panel - Warm Oak',
+        category: 'Ceilings',
+        quantity: 20,
+        unit: 'PCS',
+        unitPrice: 850,
+        grossAmount: 17000,
+        commissionPercent: 5,
+        commissionAmount: 850,
+        total: 16150,
+      },
+      {
+        itemId: 'prd-2',
+        itemName: 'Door Frame - Classic Oak',
+        category: 'Doors',
+        quantity: 15,
+        unit: 'PCS',
+        unitPrice: 850,
+        grossAmount: 12750,
+        commissionPercent: 5,
+        commissionAmount: 637.5,
+        total: 12112.5,
+      },
+    ],
+    paymentStatus: 'Partial',
+    paidAmount: 15000,
+    warehouse: 'Dhaka Main Warehouse',
+    notes: 'Mixed court delivery',
+  };
+
+  const recorded = applyRecordTransaction(multiState, billTx);
+  assert.equal(recorded.error, undefined);
+  assert.equal(recorded.nextState.products[0].currentStock, 180); // 200 - 20
+  assert.equal(recorded.nextState.products[1].currentStock, 85); // 100 - 15
+
+  const deleted = applyDeleteTransaction(recorded.nextState, 'tx-multi-1');
+  assert.equal(deleted.products[0].currentStock, 200);
+  assert.equal(deleted.products[1].currentStock, 100);
+});
+
+

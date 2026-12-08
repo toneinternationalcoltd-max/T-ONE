@@ -9,9 +9,81 @@ import type {
   MaterialStatus,
   ProductStatus,
   RawMaterial,
+  SalesBillLineItem,
+  SalesBillPrefix,
   StockTransaction,
   UserRole,
 } from '../types/erp';
+
+export const SALES_BILL_PREFIX_MAP: Record<SalesBillPrefix, { code: SalesBillPrefix; label: string; courtName: string }> = {
+  C: { code: 'C', label: 'C - Ceilings', courtName: 'Ceilings' },
+  D: { code: 'D', label: 'D - Doors', courtName: 'Doors' },
+  L: { code: 'L', label: 'L - Sliding Locks', courtName: 'Sliding Locks' },
+  H: { code: 'H', label: 'H - Handles', courtName: 'Handles' },
+  P: { code: 'P', label: 'P - Panel Boards', courtName: 'Panel Boards' },
+};
+
+export function isValidSalesBillNumber(billNumber: string): boolean {
+  const trimmed = billNumber.trim().toUpperCase();
+  if (trimmed.length < 2) return false;
+  return /^[CDLHP]/.test(trimmed);
+}
+
+export function calculateSalesBillLine(
+  quantity: number,
+  unitPrice: number,
+  commissionPercent: number
+): { grossAmount: number; commissionPercent: number; commissionAmount: number; netAmount: number } {
+  const safeQty = Math.max(0, Number.isFinite(quantity) ? quantity : 0);
+  const safePrice = Math.max(0, Number.isFinite(unitPrice) ? unitPrice : 0);
+  const safePct = Math.max(0, Math.min(100, Number.isFinite(commissionPercent) ? commissionPercent : 0));
+  const grossAmount = round2(safeQty * safePrice);
+  const commissionAmount = round2(grossAmount * (safePct / 100));
+  const netAmount = round2(grossAmount - commissionAmount);
+  return {
+    grossAmount,
+    commissionPercent: round2(safePct),
+    commissionAmount,
+    netAmount,
+  };
+}
+
+export function calculateSalesBillTotals(
+  lines: Array<{ quantity: number; unitPrice: number; commissionPercent?: number }>,
+  adjustmentAmount = 0
+): {
+  totalQuantity: number;
+  grossTotal: number;
+  totalCommission: number;
+  netBeforeAdjustment: number;
+  adjustmentAmount: number;
+  netPayable: number;
+} {
+  let totalQuantity = 0;
+  let grossTotal = 0;
+  let totalCommission = 0;
+  let netBeforeAdjustment = 0;
+
+  for (const line of lines) {
+    const calc = calculateSalesBillLine(line.quantity, line.unitPrice, line.commissionPercent || 0);
+    totalQuantity += Math.max(0, Number.isFinite(line.quantity) ? line.quantity : 0);
+    grossTotal += calc.grossAmount;
+    totalCommission += calc.commissionAmount;
+    netBeforeAdjustment += calc.netAmount;
+  }
+
+  const safeAdj = Number.isFinite(adjustmentAmount) ? round2(adjustmentAmount) : 0;
+  const netPayable = round2(Math.max(0, netBeforeAdjustment + safeAdj));
+
+  return {
+    totalQuantity: round2(totalQuantity),
+    grossTotal: round2(grossTotal),
+    totalCommission: round2(totalCommission),
+    netBeforeAdjustment: round2(netBeforeAdjustment),
+    adjustmentAmount: safeAdj,
+    netPayable,
+  };
+}
 
 export function formatNumber(value: number, decimals = 2): string {
   const safe = Number.isFinite(value) ? value : 0;
@@ -309,6 +381,15 @@ export function computeDashboardMetrics(
   const estimatedCogs = filteredTx
     .filter((t) => t.type === 'Sale')
     .reduce((s, t) => {
+      if (t.itemsList && t.itemsList.length > 0) {
+        return (
+          s +
+          t.itemsList.reduce((ls, li) => {
+            const prod = productMap.get(li.itemId);
+            return ls + (prod ? prod.productionCost * li.quantity : li.total * 0.68);
+          }, 0)
+        );
+      }
       const prod = productMap.get(t.itemId);
       return s + (prod ? prod.productionCost * t.quantity : t.totalAmount * 0.68);
     }, 0);
@@ -828,18 +909,120 @@ export function applyWarehouseTransfer(
   };
 }
 
-export function applyDeleteTransaction(state: ERPState, txId: string): ERPState {
-  const tx = state.transactions.find((t) => t.id === txId);
-  if (!tx) return state;
+function getTxStockEntries(tx: StockTransaction): Array<{ itemId: string; quantity: number; unitPrice: number }> {
+  if (tx.itemsList && tx.itemsList.length > 0) {
+    return tx.itemsList
+      .filter((item) => item.itemId && !item.isCustom && !item.itemId.startsWith('custom-'))
+      .map((item) => ({
+        itemId: item.itemId,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      }));
+  }
+  if (!tx.itemId || tx.itemId.startsWith('custom-')) return [];
+  return [{ itemId: tx.itemId, quantity: tx.quantity, unitPrice: tx.unitPrice }];
+}
 
-  const wasIncrease = tx.type === 'Purchase' || tx.type === 'Stock In' || tx.type === 'Production Output';
-  const reverseDelta = wasIncrease ? -tx.quantity : tx.quantity;
+export function applyRecordTransaction(
+  state: ERPState,
+  tx: StockTransaction
+): { nextState: ERPState; error?: string } {
+  const isIncrease = isStockIncreaseType(tx.type);
+  const entries = getTxStockEntries(tx);
   const nowIso = new Date().toISOString();
+
+  // Aggregate total delta per itemId in case the same catalog product appears on two lines
+  const qtyByItem = new Map<string, { qty: number; unitPrice: number }>();
+  for (const e of entries) {
+    const prev = qtyByItem.get(e.itemId) || { qty: 0, unitPrice: e.unitPrice };
+    qtyByItem.set(e.itemId, { qty: round2(prev.qty + e.quantity), unitPrice: e.unitPrice });
+  }
+
+  if (!isIncrease) {
+    if (tx.itemType === 'raw_material') {
+      for (const [id, info] of qtyByItem.entries()) {
+        const rm = state.rawMaterials.find((r) => r.id === id);
+        if (rm && info.qty > rm.currentStock) {
+          return {
+            nextState: state,
+            error: `Insufficient stock for ${rm.name}. Available: ${rm.currentStock} ${rm.unit}`,
+          };
+        }
+      }
+    } else {
+      for (const [id, info] of qtyByItem.entries()) {
+        const prod = state.products.find((p) => p.id === id);
+        if (prod && info.qty > prod.currentStock) {
+          return {
+            nextState: state,
+            error: `Insufficient stock for ${prod.name}. Available: ${prod.currentStock} ${prod.unit}`,
+          };
+        }
+      }
+    }
+  }
 
   const updatedRaw =
     tx.itemType === 'raw_material'
       ? state.rawMaterials.map((rm) => {
-          if (rm.id !== tx.itemId) return rm;
+          const info = qtyByItem.get(rm.id);
+          if (!info) return rm;
+          const delta = isIncrease ? info.qty : -info.qty;
+          const nextStock = Math.max(0, round2(rm.currentStock + delta));
+          return {
+            ...rm,
+            currentStock: nextStock,
+            purchasePrice: tx.type === 'Purchase' ? info.unitPrice : rm.purchasePrice,
+            status: computeMaterialStatus(nextStock, rm.reorderLevel, rm.minStock, rm.status),
+            updatedAt: nowIso,
+          };
+        })
+      : state.rawMaterials;
+
+  const updatedProducts =
+    tx.itemType === 'product'
+      ? state.products.map((p) => {
+          const info = qtyByItem.get(p.id);
+          if (!info) return p;
+          const delta = isIncrease ? info.qty : -info.qty;
+          const nextStock = Math.max(0, round2(p.currentStock + delta));
+          return {
+            ...p,
+            currentStock: nextStock,
+            status: computeProductStatus(nextStock, p.minStock, p.status),
+            updatedAt: nowIso,
+          };
+        })
+      : state.products;
+
+  return {
+    nextState: {
+      ...state,
+      rawMaterials: updatedRaw,
+      products: updatedProducts,
+      transactions: [tx, ...state.transactions],
+    },
+  };
+}
+
+export function applyDeleteTransaction(state: ERPState, txId: string): ERPState {
+  const tx = state.transactions.find((t) => t.id === txId);
+  if (!tx) return state;
+
+  const wasIncrease = isStockIncreaseType(tx.type);
+  const nowIso = new Date().toISOString();
+  const entries = getTxStockEntries(tx);
+  const qtyByItem = new Map<string, number>();
+  for (const e of entries) {
+    qtyByItem.set(e.itemId, round2((qtyByItem.get(e.itemId) || 0) + e.quantity));
+  }
+
+  const updatedRaw =
+    tx.itemType === 'raw_material'
+      ? state.rawMaterials.map((rm) => {
+          const qty = qtyByItem.get(rm.id);
+          if (!qty) return rm;
+          const reverseDelta = wasIncrease ? -qty : qty;
           const nextStock = Math.max(0, round2(rm.currentStock + reverseDelta));
           return {
             ...rm,
@@ -853,7 +1036,9 @@ export function applyDeleteTransaction(state: ERPState, txId: string): ERPState 
   const updatedProducts =
     tx.itemType === 'product'
       ? state.products.map((p) => {
-          if (p.id !== tx.itemId) return p;
+          const qty = qtyByItem.get(p.id);
+          if (!qty) return p;
+          const reverseDelta = wasIncrease ? -qty : qty;
           const nextStock = Math.max(0, round2(p.currentStock + reverseDelta));
           return {
             ...p,
@@ -895,11 +1080,17 @@ export function applyUpdateTransaction(
   }
 
   const nowIso = new Date().toISOString();
-  const oldReverseDelta = isStockIncreaseType(existingTx.type) ? -existingTx.quantity : existingTx.quantity;
+  const oldIncrease = isStockIncreaseType(existingTx.type);
+  const oldQtyByItem = new Map<string, number>();
+  for (const e of getTxStockEntries(existingTx)) {
+    oldQtyByItem.set(e.itemId, round2((oldQtyByItem.get(e.itemId) || 0) + e.quantity));
+  }
 
   // Step 1: Reverse previous stock impact in working copies
   let nextRaw = state.rawMaterials.map((rm) => {
-    if (existingTx.itemType !== 'raw_material' || rm.id !== existingTx.itemId) return rm;
+    const oldQty = existingTx.itemType === 'raw_material' ? oldQtyByItem.get(rm.id) : undefined;
+    if (!oldQty) return rm;
+    const oldReverseDelta = oldIncrease ? -oldQty : oldQty;
     const restored = Math.max(0, round2(rm.currentStock + oldReverseDelta));
     return {
       ...rm,
@@ -910,7 +1101,9 @@ export function applyUpdateTransaction(
   });
 
   let nextProducts = state.products.map((p) => {
-    if (existingTx.itemType !== 'product' || p.id !== existingTx.itemId) return p;
+    const oldQty = existingTx.itemType === 'product' ? oldQtyByItem.get(p.id) : undefined;
+    if (!oldQty) return p;
+    const oldReverseDelta = oldIncrease ? -oldQty : oldQty;
     const restored = Math.max(0, round2(p.currentStock + oldReverseDelta));
     return {
       ...p,
@@ -920,45 +1113,57 @@ export function applyUpdateTransaction(
     };
   });
 
-  // Step 2: Validate new stock impact if targeting an existing catalog item
+  // Step 2: Validate new stock impact if targeting existing catalog items
   const newIncrease = isStockIncreaseType(updatedTx.type);
-  const newDelta = newIncrease ? updatedTx.quantity : -updatedTx.quantity;
+  const newQtyByItem = new Map<string, { qty: number; unitPrice: number }>();
+  for (const e of getTxStockEntries(updatedTx)) {
+    const prev = newQtyByItem.get(e.itemId) || { qty: 0, unitPrice: e.unitPrice };
+    newQtyByItem.set(e.itemId, { qty: round2(prev.qty + e.quantity), unitPrice: e.unitPrice });
+  }
 
   if (!newIncrease) {
     if (updatedTx.itemType === 'raw_material') {
-      const targetRm = nextRaw.find((rm) => rm.id === updatedTx.itemId);
-      if (targetRm && updatedTx.quantity > targetRm.currentStock) {
-        return {
-          nextState: state,
-          error: `Insufficient stock. Available after reversal: ${targetRm.currentStock} ${targetRm.unit}`,
-        };
+      for (const [id, info] of newQtyByItem.entries()) {
+        const targetRm = nextRaw.find((rm) => rm.id === id);
+        if (targetRm && info.qty > targetRm.currentStock) {
+          return {
+            nextState: state,
+            error: `Insufficient stock for ${targetRm.name}. Available after reversal: ${targetRm.currentStock} ${targetRm.unit}`,
+          };
+        }
       }
     } else {
-      const targetProd = nextProducts.find((p) => p.id === updatedTx.itemId);
-      if (targetProd && updatedTx.quantity > targetProd.currentStock) {
-        return {
-          nextState: state,
-          error: `Insufficient stock. Available after reversal: ${targetProd.currentStock} ${targetProd.unit}`,
-        };
+      for (const [id, info] of newQtyByItem.entries()) {
+        const targetProd = nextProducts.find((p) => p.id === id);
+        if (targetProd && info.qty > targetProd.currentStock) {
+          return {
+            nextState: state,
+            error: `Insufficient stock for ${targetProd.name}. Available after reversal: ${targetProd.currentStock} ${targetProd.unit}`,
+          };
+        }
       }
     }
   }
 
   // Step 3: Apply new stock delta
   nextRaw = nextRaw.map((rm) => {
-    if (updatedTx.itemType !== 'raw_material' || rm.id !== updatedTx.itemId) return rm;
+    const info = updatedTx.itemType === 'raw_material' ? newQtyByItem.get(rm.id) : undefined;
+    if (!info) return rm;
+    const newDelta = newIncrease ? info.qty : -info.qty;
     const nextStock = Math.max(0, round2(rm.currentStock + newDelta));
     return {
       ...rm,
       currentStock: nextStock,
-      purchasePrice: updatedTx.type === 'Purchase' ? updatedTx.unitPrice : rm.purchasePrice,
+      purchasePrice: updatedTx.type === 'Purchase' ? info.unitPrice : rm.purchasePrice,
       status: computeMaterialStatus(nextStock, rm.reorderLevel, rm.minStock, rm.status),
       updatedAt: nowIso,
     };
   });
 
   nextProducts = nextProducts.map((p) => {
-    if (updatedTx.itemType !== 'product' || p.id !== updatedTx.itemId) return p;
+    const info = updatedTx.itemType === 'product' ? newQtyByItem.get(p.id) : undefined;
+    if (!info) return p;
+    const newDelta = newIncrease ? info.qty : -info.qty;
     const nextStock = Math.max(0, round2(p.currentStock + newDelta));
     return {
       ...p,
@@ -968,11 +1173,18 @@ export function applyUpdateTransaction(
     };
   });
 
+  const computedTotalAmount =
+    updatedTx.itemsList && updatedTx.itemsList.length > 0
+      ? calculateSalesBillTotals(updatedTx.itemsList, updatedTx.adjustmentAmount || 0).netPayable
+      : Number.isFinite(updatedTx.totalAmount)
+      ? round2(updatedTx.totalAmount)
+      : round2(updatedTx.quantity * updatedTx.unitPrice);
+
   const normalizedTx: StockTransaction = {
     ...updatedTx,
     itemName: updatedTx.itemName.trim(),
     unit: updatedTx.unit.trim() || 'PCS',
-    totalAmount: round2(updatedTx.quantity * updatedTx.unitPrice),
+    totalAmount: computedTotalAmount,
   };
 
   return {

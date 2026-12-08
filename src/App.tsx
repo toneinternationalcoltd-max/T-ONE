@@ -17,7 +17,9 @@ import {
   Package,
   Settings,
   ShieldCheck,
+  ShoppingCart,
   Sun,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import {
@@ -45,19 +47,23 @@ import {
   applyCompleteProduction,
   applyDeleteTransaction,
   applyQuickRestockPurchase,
+  applyRecordTransaction,
   applyRemoveWarehouse,
   applyRenameWarehouse,
   applyStartProduction,
   applyUpdateExpense,
   applyUpdateTransaction,
   applyWarehouseTransfer,
-  computeMaterialStatus,
-  computeProductStatus,
   generateNextCode,
+  getTodayISO,
   type QuickRestockInput,
   type WarehouseTransferInput,
 } from './utils/erpCalculations';
-import { DEFAULT_SYSTEM_SETTINGS, FONT_PRESETS } from './utils/defaultSettings';
+import {
+  DEFAULT_MARKETING_PERSONNEL,
+  DEFAULT_SYSTEM_SETTINGS,
+  FONT_PRESETS,
+} from './utils/defaultSettings';
 import { t } from './utils/i18n';
 import {
   fetchAuthStatus,
@@ -94,6 +100,8 @@ import { ProductManager } from './components/ProductManager';
 import { BOMManager } from './components/BOMManager';
 import { ProductionOrderManager } from './components/ProductionOrderManager';
 import { TransactionsLedger } from './components/TransactionsLedger';
+import { SalesManager } from './components/SalesManager';
+import { PurchaseManager } from './components/PurchaseManager';
 import { SheetsSyncCenter } from './components/SheetsSyncCenter';
 import { AdminPanel } from './components/AdminPanel';
 import { AdminAuthModal } from './components/AdminAuthModal';
@@ -918,48 +926,15 @@ export default function App() {
     return id;
   };
 
-  const recordTransaction = (tx: StockTransaction) => {
-    commitAdminState((prev) => {
-      const isIncrease = tx.type === 'Purchase' || tx.type === 'Stock In' || tx.type === 'Production Output';
-      const delta = isIncrease ? tx.quantity : -tx.quantity;
-
-      const updatedRaw =
-        tx.itemType === 'raw_material'
-          ? prev.rawMaterials.map((rm) => {
-              if (rm.id !== tx.itemId) return rm;
-              const nextStock = Math.max(0, Math.round((rm.currentStock + delta) * 100) / 100);
-              return {
-                ...rm,
-                currentStock: nextStock,
-                purchasePrice: tx.type === 'Purchase' ? tx.unitPrice : rm.purchasePrice,
-                status: computeMaterialStatus(nextStock, rm.reorderLevel, rm.minStock, rm.status),
-                updatedAt: new Date().toISOString(),
-              };
-            })
-          : prev.rawMaterials;
-
-      const updatedProducts =
-        tx.itemType === 'product'
-          ? prev.products.map((p) => {
-              if (p.id !== tx.itemId) return p;
-              const nextStock = Math.max(0, Math.round((p.currentStock + delta) * 100) / 100);
-              return {
-                ...p,
-                currentStock: nextStock,
-                status: computeProductStatus(nextStock, p.minStock, p.status),
-                updatedAt: new Date().toISOString(),
-              };
-            })
-          : prev.products;
-
-      return {
-        ...prev,
-        rawMaterials: updatedRaw,
-        products: updatedProducts,
-        transactions: [tx, ...prev.transactions],
-      };
-    });
-    syncSingleRecord('transaction', tx.id, tx.paymentStatus, tx);
+  const recordTransaction = (tx: StockTransaction): string | null => {
+    if (role !== 'Admin') return 'Admin Mode required.';
+    const res = applyRecordTransaction(state, tx);
+    if (res.error) return res.error;
+    commitAdminState(() => res.nextState);
+    if (googleUser?.emailVerified) {
+      void syncFullWorkspaceToFirestore(googleUser, res.nextState).catch(() => undefined);
+    }
+    return null;
   };
 
   const updateTransaction = (tx: StockTransaction): string | null => {
@@ -973,21 +948,60 @@ export default function App() {
     return null;
   };
 
-  const settleTransaction = (txId: string) => {
-    commitAdminState((prev) => ({
-      ...prev,
-      transactions: prev.transactions.map((tx) =>
-        tx.id === txId ? { ...tx, paymentStatus: 'Paid', paidAmount: tx.totalAmount } : tx
-      ),
-    }));
+  const settleTransaction = (
+    txId: string,
+    addPayment?: { date: string; amount: number; note?: string }
+  ) => {
+    if (role !== 'Admin') return;
     const existing = state.transactions.find((tx) => tx.id === txId);
-    if (existing) {
-      syncSingleRecord('transaction', existing.id, 'Paid', {
+    if (!existing) return;
+
+    let updatedTx: StockTransaction;
+    if (addPayment && addPayment.amount > 0) {
+      const nextPaid = Math.min(
+        existing.totalAmount,
+        Math.round((existing.paidAmount + addPayment.amount) * 100) / 100
+      );
+      const nextStatus: StockTransaction['paymentStatus'] =
+        nextPaid >= existing.totalAmount ? 'Paid' : nextPaid > 0 ? 'Partial' : 'Pending';
+      updatedTx = {
+        ...existing,
+        paidAmount: nextPaid,
+        paymentStatus: nextStatus,
+        paymentHistory: [
+          ...(existing.paymentHistory || []),
+          {
+            date: addPayment.date || getTodayISO(),
+            amount: Math.round(addPayment.amount * 100) / 100,
+            note: addPayment.note,
+          },
+        ],
+      };
+    } else {
+      const remaining = Math.max(0, Math.round((existing.totalAmount - existing.paidAmount) * 100) / 100);
+      updatedTx = {
         ...existing,
         paymentStatus: 'Paid',
         paidAmount: existing.totalAmount,
-      });
+        paymentHistory:
+          remaining > 0
+            ? [
+                ...(existing.paymentHistory || []),
+                {
+                  date: getTodayISO(),
+                  amount: remaining,
+                  note: 'Full settlement',
+                },
+              ]
+            : existing.paymentHistory,
+      };
     }
+
+    commitAdminState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((tx) => (tx.id === txId ? updatedTx : tx)),
+    }));
+    syncSingleRecord('transaction', updatedTx.id, updatedTx.paymentStatus, updatedTx);
   };
 
   const deleteTransaction = (txId: string) => {
@@ -1102,6 +1116,24 @@ export default function App() {
         icon: (
           <ModernIcon styleMode={iconStyle} tone="ocean" size="sm">
             <LayoutDashboard className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </ModernIcon>
+        ),
+      },
+      {
+        id: 'sales',
+        label: t(lang, 'navSales'),
+        icon: (
+          <ModernIcon styleMode={iconStyle} tone="emerald" size="sm">
+            <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </ModernIcon>
+        ),
+      },
+      {
+        id: 'purchases',
+        label: t(lang, 'navPurchases'),
+        icon: (
+          <ModernIcon styleMode={iconStyle} tone="indigo" size="sm">
+            <ShoppingCart className="h-3.5 w-3.5" strokeWidth={1.75} />
           </ModernIcon>
         ),
       },
@@ -1574,6 +1606,47 @@ export default function App() {
                 onCompleteProduction={completeProductionOrder}
                 onCancelOrder={cancelProductionOrder}
                 onDeleteOrder={deleteProductionOrder}
+              />
+            )}
+
+            {activeTab === 'sales' && (
+              <SalesManager
+                transactions={state.transactions}
+                products={state.products}
+                rawMaterials={state.rawMaterials}
+                warehouses={state.warehouses}
+                marketingPersonnel={
+                  effectiveSettings.general.marketingPersonnel?.length
+                    ? effectiveSettings.general.marketingPersonnel
+                    : DEFAULT_MARKETING_PERSONNEL
+                }
+                companyName={displayCompanyName}
+                lang={lang}
+                role={role}
+                onRecordSale={recordTransaction}
+                onUpdateSale={updateTransaction}
+                onDeleteSale={deleteTransaction}
+                onSettleSale={settleTransaction}
+                onOpenMarketingSettings={
+                  role === 'Admin' ? () => setActiveTab('admin_panel') : undefined
+                }
+              />
+            )}
+
+            {activeTab === 'purchases' && (
+              <PurchaseManager
+                transactions={state.transactions}
+                rawMaterials={state.rawMaterials}
+                products={state.products}
+                warehouses={state.warehouses}
+                companyName={displayCompanyName}
+                lang={lang}
+                role={role}
+                onRecordPurchase={recordTransaction}
+                onUpdatePurchase={updateTransaction}
+                onCreateCustomCatalogItem={createCustomCatalogItem}
+                onSettlePurchase={(txId) => settleTransaction(txId)}
+                onDeletePurchase={deleteTransaction}
               />
             )}
 
