@@ -214,6 +214,11 @@ export interface StockTransaction {
   unitPrice: number;
   totalAmount: number;
   counterparty: string;
+  dealerAddress?: string;
+  dealerPhone?: string;
+  dealerDoLimit?: number;
+  paymentHistory?: Array<{ date: string; amount: number; note?: string }>;
+  itemsList?: Array<{ itemId: string; itemName: string; quantity: number; unit: string; unitPrice: number; total: number }>;
   paymentStatus: 'Paid' | 'Partial' | 'Pending';
   paidAmount: number;
   warehouse: string;
