@@ -7,6 +7,7 @@ import type {
   ERPState,
   ExpenseRecord,
   MaterialStatus,
+  PaymentStepRecord,
   ProductStatus,
   RawMaterial,
   SalesBillLineItem,
@@ -82,6 +83,75 @@ export function calculateSalesBillTotals(
     netBeforeAdjustment: round2(netBeforeAdjustment),
     adjustmentAmount: safeAdj,
     netPayable,
+  };
+}
+
+export interface PaymentStepDraftInput {
+  id?: string;
+  date?: string;
+  time?: string;
+  amount: number | string;
+  paymentMethod?: string;
+  checkNumber?: string;
+  bankName?: string;
+  transactionId?: string;
+  note?: string;
+}
+
+export function summarizePaymentSteps(
+  steps: PaymentStepDraftInput[],
+  totalAmount: number
+): {
+  normalizedSteps: PaymentStepRecord[];
+  rawTotalPaid: number;
+  paidAmount: number;
+  dueAmount: number;
+  paymentStatus: StockTransaction['paymentStatus'];
+  overpaid: boolean;
+} {
+  const safeTotal = round2(Math.max(0, Number.isFinite(totalAmount) ? totalAmount : 0));
+  const normalizedSteps: PaymentStepRecord[] = [];
+  let rawTotalPaid = 0;
+
+  for (const step of steps) {
+    const parsedAmount =
+      typeof step.amount === 'number' ? step.amount : parseFloat(String(step.amount || '0'));
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) continue;
+    const cleanAmount = round2(parsedAmount);
+    rawTotalPaid = round2(rawTotalPaid + cleanAmount);
+    normalizedSteps.push({
+      id: step.id || `pay-step-${normalizedSteps.length + 1}`,
+      stepNumber: normalizedSteps.length + 1,
+      date: (step.date || '').trim() || getTodayISO(),
+      time: (step.time || '').trim() || undefined,
+      amount: cleanAmount,
+      paymentMethod: (step.paymentMethod || 'Check').trim() || 'Check',
+      checkNumber: (step.checkNumber || '').trim() || undefined,
+      bankName: (step.bankName || '').trim() || undefined,
+      transactionId: (step.transactionId || '').trim() || undefined,
+      note: (step.note || '').trim() || undefined,
+    });
+  }
+
+  const overpaid = safeTotal > 0 ? rawTotalPaid > round2(safeTotal + 0.01) : rawTotalPaid > 0.01;
+  const paidAmount = round2(Math.min(safeTotal, rawTotalPaid));
+  const dueAmount = round2(Math.max(0, safeTotal - paidAmount));
+  const paymentStatus: StockTransaction['paymentStatus'] =
+    safeTotal === 0
+      ? 'Paid'
+      : paidAmount >= safeTotal
+      ? 'Paid'
+      : paidAmount > 0
+      ? 'Partial'
+      : 'Pending';
+
+  return {
+    normalizedSteps,
+    rawTotalPaid,
+    paidAmount,
+    dueAmount,
+    paymentStatus,
+    overpaid,
   };
 }
 
@@ -995,12 +1065,22 @@ export function applyRecordTransaction(
         })
       : state.products;
 
+  const normalizedBagQty =
+    tx.bagQuantity !== undefined && Number.isFinite(tx.bagQuantity) && tx.bagQuantity > 0
+      ? round2(tx.bagQuantity)
+      : undefined;
+
+  const cleanTx: StockTransaction = {
+    ...tx,
+    bagQuantity: normalizedBagQty,
+  };
+
   return {
     nextState: {
       ...state,
       rawMaterials: updatedRaw,
       products: updatedProducts,
-      transactions: [tx, ...state.transactions],
+      transactions: [cleanTx, ...state.transactions],
     },
   };
 }
@@ -1180,10 +1260,16 @@ export function applyUpdateTransaction(
       ? round2(updatedTx.totalAmount)
       : round2(updatedTx.quantity * updatedTx.unitPrice);
 
+  const normalizedBagQty =
+    updatedTx.bagQuantity !== undefined && Number.isFinite(updatedTx.bagQuantity) && updatedTx.bagQuantity > 0
+      ? round2(updatedTx.bagQuantity)
+      : undefined;
+
   const normalizedTx: StockTransaction = {
     ...updatedTx,
     itemName: updatedTx.itemName.trim(),
     unit: updatedTx.unit.trim() || 'PCS',
+    bagQuantity: normalizedBagQty,
     totalAmount: computedTotalAmount,
   };
 

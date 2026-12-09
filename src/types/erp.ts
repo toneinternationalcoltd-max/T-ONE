@@ -221,6 +221,19 @@ export interface SalesBillLineItem {
   total: number;
 }
 
+export interface PaymentStepRecord {
+  id?: string;
+  stepNumber?: number;
+  date: string;
+  time?: string;
+  amount: number;
+  paymentMethod?: 'Check' | 'Bank Transfer' | 'Cash' | 'Mobile Banking' | 'Other' | string;
+  checkNumber?: string;
+  bankName?: string;
+  transactionId?: string;
+  note?: string;
+}
+
 export interface StockTransaction {
   id: string;
   refNumber: string;
@@ -231,6 +244,7 @@ export interface StockTransaction {
   itemId: string;
   itemName: string;
   quantity: number;
+  bagQuantity?: number;
   unit: string;
   unitPrice: number;
   grossAmount?: number;
@@ -244,7 +258,7 @@ export interface StockTransaction {
   dealerPhone?: string;
   marketingPerson?: string;
   dealerDoLimit?: number;
-  paymentHistory?: Array<{ date: string; amount: number; note?: string }>;
+  paymentHistory?: PaymentStepRecord[];
   itemsList?: SalesBillLineItem[];
   paymentStatus: 'Paid' | 'Partial' | 'Pending';
   paidAmount: number;

@@ -4,6 +4,7 @@ import {
   applyCompleteProduction,
   applyDeleteTransaction,
   applyStartProduction,
+  applyUpdateTransaction,
   applyWarehouseTransfer,
   calculateMaterialRequirements,
   computeBOMTotals,
@@ -14,6 +15,7 @@ import {
   generateNextCode,
   isDateInRange,
   parseSpreadsheetId,
+  summarizePaymentSteps,
 } from './erpCalculations';
 import type { ERPState } from '../types/erp';
 
@@ -305,7 +307,7 @@ test('computeDashboardMetrics floors netProfit at 0 when expenses exceed sales m
 });
 
 import { t } from './i18n';
-import { applyUpdateExpense, applyUpdateTransaction } from './erpCalculations';
+import { applyUpdateExpense } from './erpCalculations';
 
 test('i18n supports English, Bangla, and Chinese translations', () => {
   assert.equal(t('en', 'netProfit'), 'Net Profit');
@@ -586,5 +588,154 @@ test('applyRecordTransaction and applyDeleteTransaction handle multi-item sales 
   assert.equal(deleted.products[0].currentStock, 200);
   assert.equal(deleted.products[1].currentStock, 100);
 });
+
+test('summarizePaymentSteps normalizes multi-step check/bank payments and computes status and due accurately', () => {
+  const step1Only = summarizePaymentSteps(
+    [
+      {
+        date: '2026-12-08',
+        time: '11:30',
+        amount: '10000',
+        paymentMethod: 'Check',
+        checkNumber: 'CHK-1001',
+        bankName: 'Dutch-Bangla Bank',
+        transactionId: 'TXN-551',
+        note: 'First advance check',
+      },
+      {
+        date: '2026-12-08',
+        time: '11:35',
+        amount: '',
+        paymentMethod: 'Check',
+      },
+    ],
+    25000
+  );
+
+  assert.equal(step1Only.normalizedSteps.length, 1);
+  assert.equal(step1Only.normalizedSteps[0].stepNumber, 1);
+  assert.equal(step1Only.normalizedSteps[0].checkNumber, 'CHK-1001');
+  assert.equal(step1Only.normalizedSteps[0].bankName, 'Dutch-Bangla Bank');
+  assert.equal(step1Only.normalizedSteps[0].transactionId, 'TXN-551');
+  assert.equal(step1Only.normalizedSteps[0].time, '11:30');
+  assert.equal(step1Only.paidAmount, 10000);
+  assert.equal(step1Only.dueAmount, 15000);
+  assert.equal(step1Only.paymentStatus, 'Partial');
+  assert.equal(step1Only.overpaid, false);
+
+  const twoStepsPaid = summarizePaymentSteps(
+    [
+      {
+        date: '2026-12-08',
+        time: '11:30',
+        amount: 10000,
+        paymentMethod: 'Check',
+        checkNumber: 'CHK-1001',
+        bankName: 'Dutch-Bangla Bank',
+        transactionId: 'TXN-551',
+      },
+      {
+        date: '2026-12-09',
+        time: '16:15',
+        amount: 15000,
+        paymentMethod: 'Bank Transfer',
+        bankName: 'BRAC Bank',
+        transactionId: 'BEFTN-882',
+        note: 'Final settlement',
+      },
+    ],
+    25000
+  );
+
+  assert.equal(twoStepsPaid.normalizedSteps.length, 2);
+  assert.equal(twoStepsPaid.normalizedSteps[1].stepNumber, 2);
+  assert.equal(twoStepsPaid.paidAmount, 25000);
+  assert.equal(twoStepsPaid.dueAmount, 0);
+  assert.equal(twoStepsPaid.paymentStatus, 'Paid');
+  assert.equal(twoStepsPaid.overpaid, false);
+
+  const overpaidCheck = summarizePaymentSteps(
+    [
+      { date: '2026-12-08', amount: 20000 },
+      { date: '2026-12-09', amount: 10000 },
+    ],
+    25000
+  );
+  assert.equal(overpaidCheck.overpaid, true);
+  assert.equal(overpaidCheck.rawTotalPaid, 30000);
+});
+
+test('applyRecordTransaction and applyUpdateTransaction preserve bagQuantity and multi-step paymentHistory on custom purchases', () => {
+  const customPurchase: ERPState['transactions'][number] = {
+    id: 'pur-custom-1',
+    refNumber: 'PUR-0099',
+    date: '2026-12-08',
+    type: 'Purchase',
+    itemType: 'raw_material',
+    itemId: 'custom-resin-bag',
+    itemName: 'Imported Virgin PVC Resin Bag',
+    quantity: 1250,
+    bagQuantity: 50,
+    unit: 'KG',
+    unitPrice: 120,
+    totalAmount: 150000,
+    counterparty: 'Meghna Polymer Imports',
+    dealerPhone: '01811-009988',
+    paymentStatus: 'Partial',
+    paidAmount: 50000,
+    paymentHistory: [
+      {
+        id: 'step-1',
+        stepNumber: 1,
+        date: '2026-12-08',
+        time: '10:15',
+        amount: 50000,
+        paymentMethod: 'Check',
+        checkNumber: 'CHK-9012',
+        bankName: 'Islami Bank',
+        transactionId: 'IBBL-7712',
+        note: 'Booking advance',
+      },
+    ],
+    warehouse: 'Dhaka Main Warehouse',
+    notes: '50 bags x 25kg',
+  };
+
+  const rec = applyRecordTransaction(mockState, customPurchase);
+  assert.equal(rec.error, undefined);
+  assert.equal(rec.nextState.transactions[0].bagQuantity, 50);
+  assert.equal(rec.nextState.transactions[0].paymentHistory?.length, 1);
+
+  const updated = applyUpdateTransaction(rec.nextState, {
+    ...customPurchase,
+    bagQuantity: 60,
+    quantity: 1500,
+    totalAmount: 180000,
+    paidAmount: 180000,
+    paymentStatus: 'Paid',
+    paymentHistory: [
+      ...(customPurchase.paymentHistory || []),
+      {
+        id: 'step-2',
+        stepNumber: 2,
+        date: '2026-12-09',
+        time: '15:45',
+        amount: 130000,
+        paymentMethod: 'Check',
+        checkNumber: 'CHK-9055',
+        bankName: 'City Bank',
+        transactionId: 'CITY-3319',
+        note: 'Final balance check cleared',
+      },
+    ],
+  });
+
+  assert.equal(updated.error, undefined);
+  assert.equal(updated.nextState.transactions[0].bagQuantity, 60);
+  assert.equal(updated.nextState.transactions[0].paymentHistory?.length, 2);
+  assert.equal(updated.nextState.transactions[0].paymentHistory?.[1].checkNumber, 'CHK-9055');
+  assert.equal(updated.nextState.transactions[0].paymentHistory?.[1].time, '15:45');
+});
+
 
 
